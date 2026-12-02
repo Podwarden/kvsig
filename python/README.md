@@ -17,6 +17,14 @@ pip install kvsig
 
 Python 3.10 or later.
 
+For speed, `pip install 'kvsig[native]'` adds `kvsig-native`, the Rust core
+(about 5 times faster on a 200 KB, 460-message request). Nothing in your code
+changes: `kvsig` finds the module at import and gives the same ids and bytes.
+`kvsig.IMPL` says which backend is active (`"python"` or `"native"`), and the
+environment variable `KVSIG_IMPL=python|native|auto` (default `auto`) forces
+one; `native` raises at import when the module is missing. See
+[`rust/README.md`](../rust/README.md).
+
 ## Quickstart
 
 ```python

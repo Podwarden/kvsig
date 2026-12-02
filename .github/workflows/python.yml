@@ -15,6 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         python: ["3.10", "3.11", "3.12", "3.13"]
+        impl: [python, native]
+    name: tests (Python ${{ matrix.python }}, KVSIG_IMPL=${{ matrix.impl }})
+    env:
+      KVSIG_IMPL: ${{ matrix.impl }}
     defaults:
       run:
         working-directory: python
@@ -25,7 +29,18 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: uv run --with pytest pytest -q
+      - name: Build the native accelerator
+        if: matrix.impl == 'native'
+        run: |
+          uv venv --python ${{ matrix.python }} ../.venv-native
+          uv pip install --python ../.venv-native maturin pytest cbor2 -e .
+          ../.venv-native/bin/maturin develop --release -m ../rust/py/Cargo.toml
+      - name: Tests (native)
+        if: matrix.impl == 'native'
+        run: ../.venv-native/bin/python -m pytest -q
+      - name: Tests (python)
+        if: matrix.impl == 'python'
+        run: uv run --with pytest pytest -q
       - run: uv run --with ruff ruff check .
       - run: uv run --with ruff ruff format --check .
       - name: Cross-check CBOR against an independent encoder

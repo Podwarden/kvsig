@@ -5,6 +5,31 @@ The library follows SemVer; spec versions are labelled `kvsig/N`.
 
 ## Unreleased
 
+### kvsig-native 0.1.0 (Rust core, drop-in accelerator for `kvsig`)
+
+A Rust implementation of the whole hot path, in `rust/` (`kvsig-core`, pure
+Rust) with PyO3 bindings (`kvsig-native`, module `kvsig_native`, abi3 for
+Python 3.10 and later). It passes all 232 vectors in pure Rust and through the
+conformance runner (`conformance/adapters/native_adapter.py`), the Python test
+suite passes unchanged under `KVSIG_IMPL=python` and `KVSIG_IMPL=native` on
+3.10 to 3.13, and a differential test checks byte-identical canonical bytes
+and ids on random and hostile bodies. About 5 times faster on a 194 KB,
+460-message request (7.3 ms to 1.4 ms cold, 3.9 ms to 0.9 ms warm on an
+Apple M4); the 1.2 ms cold target is not yet met. No change to the spec, the
+vectors or any id or canonical byte.
+
+Additions to the `kvsig` Python package, all backwards compatible:
+
+- `kvsig.IMPL`: `"python"` or `"native"`, the backend in use.
+- Environment variable `KVSIG_IMPL=python|native|auto` (default `auto`):
+  `native` raises `ImportError` at import when the module is missing.
+- Extra `kvsig[native]` installs `kvsig-native`.
+- Private modules `kvsig._backend` and `kvsig._native_api`.
+
+Where the interpreter differs (`b64decode(validate=True)`, the `json.loads`
+nesting limit, `str.lower` tables) the native backend follows the running
+interpreter; see `rust/README.md`.
+
 ### @kvsig/core 0.1.0 (TypeScript, draft 0.1 of `kvsig/1`)
 
 A second, independent implementation in TypeScript, in `js/`, for npm as
