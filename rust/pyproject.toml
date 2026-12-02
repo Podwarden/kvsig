@@ -1,0 +1,36 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "kvsig-native"
+version = "0.1.0"
+description = "Rust core of kvsig as a drop-in accelerator for the kvsig Python package"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "The PodWarden Team" }]
+keywords = ["llm", "conversation-id", "session-affinity", "prompt-cache", "gateway", "hmac"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Rust",
+  "Topic :: Software Development :: Libraries",
+]
+# No dependency on kvsig: this module is the private accelerator that kvsig
+# loads (`pip install 'kvsig[native]'` installs both).
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Podwarden/kvsig"
+Source = "https://github.com/Podwarden/kvsig/tree/main/rust"
+Changelog = "https://github.com/Podwarden/kvsig/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Podwarden/kvsig/issues"
+
+[tool.maturin]
+manifest-path = "py/Cargo.toml"
+module-name = "kvsig_native"
+strip = true
