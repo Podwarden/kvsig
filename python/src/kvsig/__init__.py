@@ -11,6 +11,7 @@ import logging
 from collections.abc import Callable
 from typing import Any, TypeVar
 
+from kvsig import _backend
 from kvsig.cbor import encode
 from kvsig.dialects import SUPPORTED, Dialect
 from kvsig.dialects import anthropic_messages as _anthropic_messages
@@ -31,6 +32,7 @@ __all__ = [
     "SPEC_LABEL",
     "TEST_KEY",
     "__version__",
+    "IMPL",
     "Canon",
     "Dialect",
     "IdCache",
@@ -126,3 +128,16 @@ def canonicalize_reply(
 
 def conversation_id(i: Ids) -> str | None:
     return i.conv
+
+
+#: The implementation behind the functions above: ``"native"`` when
+#: ``kvsig_native`` is installed (the Rust core), else ``"python"``.
+#: ``KVSIG_IMPL=python|native|auto`` forces the choice; see ``kvsig._backend``.
+IMPL: str = _backend.IMPL
+
+if _backend.native is not None:
+    import sys as _sys
+
+    from kvsig import _native_api
+
+    _native_api.install(_sys.modules[__name__], _backend.native)

@@ -234,12 +234,15 @@ def test_cache_is_keyed_by_the_table_not_the_version():
 
 def test_unexpected_errors_are_logged_not_raised(monkeypatch, caplog):
     import kvsig
+    from kvsig import _backend
     from kvsig.dialects import openai_chat
 
     def boom(*a: Any, **k: Any) -> Any:
         raise KeyError("bug")
 
-    monkeypatch.setattr(openai_chat, "canonicalize", boom)
+    # the module that does the work behind kvsig.canonicalize
+    target = _backend.native if kvsig.IMPL == "native" else openai_chat
+    monkeypatch.setattr(target, "canonicalize", boom)
     with caplog.at_level("ERROR", logger="kvsig"):
         assert kvsig.canonicalize({"messages": []}) is None
     assert "unexpected error" in caplog.text
