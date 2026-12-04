@@ -4,68 +4,63 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>kvsig/1 — Specification, draft 0.1</title>
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<style>
-body{margin:0}
-a{color:#0000EE}a:visited{color:#551A8B}a:hover{color:#CC0000}
-</style>
-<div style="background: #FFFFFF; color: #000000; font-family: 'Times New Roman', Times, serif; font-size: 17px; line-height: 1.45; min-height: 100vh; box-sizing: border-box; padding: 24px 20px 48px">
-<div style="max-width: 760px; margin: 0 auto">
 
-<p style="margin: 0 0 8px; font-size: 15px; text-align: center">
+<p class="nav">
 <a href="/">Home</a> | <a href="/spec/">Specification</a> | <a href="/#vectors">Test vectors</a> | <a href="/#impl">Implementations</a> | <a href="https://github.com/Podwarden/kvsig/tree/main/docs/decisions">Decisions</a> | <a href="/#participate">Participate</a> | <a href="https://github.com/Podwarden/kvsig">Source</a>
 </p>
-<hr style="border: 0; border-top: 2px solid #000000; margin: 0 0 28px">
+<hr>
 
-<p style="margin: 0; font-size: 15px; font-weight: bold; letter-spacing: 2px">KVSIG WORKING DRAFT</p>
-<h1 style="margin: 10px 0 0; font-size: 34px; line-height: 1.2">Content-Derived Conversation Identifiers for LLM Chat APIs (kvsig/1)</h1>
-<h2 style="margin: 10px 0 20px; font-size: 20px; font-weight: normal; font-style: italic">Draft 0.1, 22 November 2026</h2>
+<p class="label">KVSIG WORKING DRAFT</p>
+<h1>Content-Derived Conversation Identifiers for LLM Chat APIs (kvsig/1)</h1>
+<p class="subtitle">Draft 0.1, 22 November 2026</p>
 
-<dl style="margin: 0 0 8px; font-size: 16px">
-<dt style="font-weight: bold">This version:</dt>
-<dd style="margin: 0 0 6px 28px"><a href="/spec/">https://kvsig.org/spec/draft-0.1/</a></dd>
-<dt style="font-weight: bold">Latest version:</dt>
-<dd style="margin: 0 0 6px 28px"><a href="/spec/">https://kvsig.org/spec/</a></dd>
-<dt style="font-weight: bold">Source:</dt>
-<dd style="margin: 0 0 6px 28px"><a href="https://github.com/Podwarden/kvsig">https://github.com/Podwarden/kvsig</a> (<code style="font-family: 'Courier New', Courier, monospace">SPEC.md</code>)</dd>
-<dt style="font-weight: bold">Editors:</dt>
-<dd style="margin: 0 0 6px 28px">To be announced (PodWarden)</dd>
+<dl>
+<dt>This version:</dt>
+<dd><a href="/spec/">https://kvsig.org/spec/draft-0.1/</a></dd>
+<dt>Latest version:</dt>
+<dd><a href="/spec/">https://kvsig.org/spec/</a></dd>
+<dt>Source:</dt>
+<dd><a href="https://github.com/Podwarden/kvsig">https://github.com/Podwarden/kvsig</a> (<code>SPEC.md</code>)</dd>
+<dt>Editors:</dt>
+<dd>To be announced (PodWarden)</dd>
 </dl>
-<p style="margin: 0 0 0; font-size: 14px; color: #333333">
+<p>
 Copyright © 2026 the kvsig authors. This text is licensed under Creative Commons Attribution 4.0. Code and test vectors are licensed under the Apache License 2.0.
 </p>
 
-<hr style="border: 0; border-top: 1px solid #000000; margin: 24px 0 20px">
+<hr>
 
-<h2 style="font-size: 22px; margin: 0 0 8px">Abstract</h2>
-<p style="margin: 0 0 12px">
+<h2>Abstract</h2>
+<p>
 This document specifies stable identifiers for a chat conversation and its prefixes, derived from a stateless request with no cooperation from the client. The same request content produces the same identifiers whichever API dialect carried it, in every component that holds the same deployment key, and the identifiers reveal no content to anyone without that key.
 </p>
 
-<h2 style="font-size: 22px; margin: 24px 0 8px">Status of this document</h2>
-<p style="margin: 0 0 12px">
+<h2>Status of this document</h2>
+<p>
 <em>This section describes the status of this document at the time of its publication.</em>
 </p>
-<p style="margin: 0 0 12px">
-This is draft 0.1 of <code style="font-family: 'Courier New', Courier, monospace">kvsig/1</code>. The rules are not yet complete as prose, but the identifiers they produce are fixed: see <a href="#versioning">section 12</a>. Until each section is written, the normative rules are design decisions 0001 to 0006 and the test vectors in <code style="font-family: 'Courier New', Courier, monospace">vectors/v1</code>. Where the two disagree, the vectors win and the disagreement is a defect in the text.
+<p>
+This is draft 0.1 of <code>kvsig/1</code>. The rules are not yet complete as prose, but the identifiers they produce are fixed: see <a href="#versioning">section 12</a>. Until each section is written, the normative rules are design decisions 0001 to 0006 and the test vectors in <code>vectors/v1</code>. Where the two disagree, the vectors win and the disagreement is a defect in the text.
 </p>
-<p style="margin: 0 0 12px">
+<p>
 Comments are invited from anyone, through the <a href="https://github.com/Podwarden/kvsig">issue tracker</a>; a mailing list will be announced on kvsig.org. Normative changes are open for comment for 14 days.
 </p>
-<p style="margin: 0 0 12px">
+<p>
 The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD NOT, RECOMMENDED, MAY and OPTIONAL are to be interpreted as described in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
 </p>
 
-<h2 style="font-size: 22px; margin: 24px 0 8px">Table of contents</h2>
-<div style="font-size: 16px">
-<ol style="margin: 0; padding-left: 28px">
+<h2>Table of contents</h2>
+<div>
+<ol>
 <li><a href="#s1">Status, scope and goals</a></li>
 <li><a href="#outline">Terminology</a></li>
 <li><a href="#outline">Canonical data model</a></li>
 <li><a href="#outline">Dialect mappings</a></li>
 <li><a href="#outline">Canonical encoding</a></li>
-<li><a href="#outline">Loose profile <code style="font-family: 'Courier New', Courier, monospace">loose/1</code></a></li>
+<li><a href="#outline">Loose profile <code>loose/1</code></a></li>
 <li><a href="#outline">Identifier derivation</a></li>
 <li><a href="#outline">Keys, epochs and rotation</a></li>
 <li><a href="#outline">Conformance levels</a></li>
@@ -76,30 +71,30 @@ The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD NOT, RE
 <li><a href="#outline">Registries</a></li>
 <li><a href="#outline">Prior art and acknowledgements</a></li>
 </ol>
-<p style="margin: 8px 0 0 28px">Annexes (informative): A. OpenTelemetry mapping · B. Reference pseudo-code · C. Key file format · D. Lineage edge vocabulary</p>
+<p>Annexes (informative): A. OpenTelemetry mapping · B. Reference pseudo-code · C. Key file format · D. Lineage edge vocabulary</p>
 </div>
 
-<hr style="border: 0; border-top: 1px solid #000000; margin: 28px 0 20px">
+<hr>
 
-<h2 id="s1" style="font-size: 22px; margin: 0 0 8px">1. Status, scope and goals</h2>
-<p style="margin: 0 0 12px">
+<h2 id="s1">1. Status, scope and goals</h2>
+<p>
 <strong>Goals.</strong> Stable identifiers for a conversation and its prefixes, derived from a stateless request with no client cooperation; the same identifiers across API dialects and across components that share a deployment key; no content leaked to holders of identifiers.
 </p>
-<p style="margin: 0 0 12px">
+<p>
 <strong>Non-goals.</strong> Token-level KV block hashing; identity across deployments; stateful APIs.
 </p>
 
-<h2 id="outline" style="font-size: 22px; margin: 24px 0 8px">2–11. In preparation</h2>
-<p style="margin: 0 0 12px">
+<h2 id="outline">2–11. In preparation</h2>
+<p>
 These sections are filled in one pull request at a time, and each open question becomes a test vector. Until then the rules are in the decisions:
 </p>
-<div style="overflow-x: auto">
-<table border="1" cellpadding="6" cellspacing="0" style="border-collapse: collapse; width: 100%; font-size: 16px; border: 1px solid #000000">
+<div class="wide">
+<table border="1" cellpadding="4" cellspacing="0">
 <thead>
-<tr style="background: #E0E0E0">
-<th style="text-align: left">Decision</th>
-<th style="text-align: left">Subject</th>
-<th style="text-align: left">Status</th>
+<tr>
+<th>Decision</th>
+<th>Subject</th>
+<th>Status</th>
 </tr>
 </thead>
 <tbody>
@@ -113,53 +108,51 @@ These sections are filled in one pull request at a time, and each open question 
 </table>
 </div>
 
-<h2 id="versioning" style="font-size: 22px; margin: 28px 0 8px">12. Versioning and compatibility</h2>
-<p style="margin: 0 0 12px">
+<h2 id="versioning">12. Versioning and compatibility</h2>
+<p>
 There are three version numbers, and they move independently.
 </p>
-<div style="overflow-x: auto">
-<table border="1" cellpadding="6" cellspacing="0" style="border-collapse: collapse; width: 100%; font-size: 16px; border: 1px solid #000000">
+<div class="wide">
+<table border="1" cellpadding="4" cellspacing="0">
 <thead>
-<tr style="background: #E0E0E0">
-<th style="text-align: left">Name</th>
-<th style="text-align: left">Example</th>
-<th style="text-align: left">What it versions</th>
+<tr>
+<th>Name</th>
+<th>Example</th>
+<th>What it versions</th>
 </tr>
 </thead>
 <tbody>
-<tr><td>Spec label</td><td><code style="font-family: 'Courier New', Courier, monospace">kvsig/1</code></td><td>Canonical form, canonical bytes, identifier derivation. It is hashed into every identifier.</td></tr>
-<tr><td>Loose profile</td><td><code style="font-family: 'Courier New', Courier, monospace">loose/1</code></td><td>The loose table. Its name is hashed into every loose identifier.</td></tr>
+<tr><td>Spec label</td><td><code>kvsig/1</code></td><td>Canonical form, canonical bytes, identifier derivation. It is hashed into every identifier.</td></tr>
+<tr><td>Loose profile</td><td><code>loose/1</code></td><td>The loose table. Its name is hashed into every loose identifier.</td></tr>
 <tr><td>Draft and library</td><td>draft 0.1, 0.1.0</td><td>The text, the vector set revision and an implementation.</td></tr>
 </tbody>
 </table>
 </div>
-<p style="margin: 14px 0 8px"><strong>12.1 What is stable.</strong> For the spec label <code style="font-family: 'Courier New', Courier, monospace">kvsig/1</code> and the loose profile <code style="font-family: 'Courier New', Courier, monospace">loose/1</code>, the canonical bytes and every identifier given by the 232 vectors of <code style="font-family: 'Courier New', Courier, monospace">vectors/v1</code> are fixed.</p>
-<ol style="margin: 0 0 12px; padding-left: 28px">
-<li style="margin-bottom: 6px">No release changes the canonical bytes or the identifiers of any input under an existing spec label and loose profile. Such a change is published under a new label or profile, with its own vector set.</li>
-<li style="margin-bottom: 6px">The expected values of an existing vector never change. New vectors may be added only when they pin what the current rules already give.</li>
-<li style="margin-bottom: 6px">A reference library that disagrees with a vector has a defect, and the fix is a patch release.</li>
+<p><strong>12.1 What is stable.</strong> For the spec label <code>kvsig/1</code> and the loose profile <code>loose/1</code>, the canonical bytes and every identifier given by the 232 vectors of <code>vectors/v1</code> are fixed.</p>
+<ol>
+<li>No release changes the canonical bytes or the identifiers of any input under an existing spec label and loose profile. Such a change is published under a new label or profile, with its own vector set.</li>
+<li>The expected values of an existing vector never change. New vectors may be added only when they pin what the current rules already give.</li>
+<li>A reference library that disagrees with a vector has a defect, and the fix is a patch release.</li>
 </ol>
-<p style="margin: 0 0 12px"><strong>12.2 What is not stable yet.</strong> The experimental profile <code style="font-family: 'Courier New', Courier, monospace">loose/2</code>; dialects, part types and request fields that no vector covers.</p>
+<p><strong>12.2 What is not stable yet.</strong> The experimental profile <code>loose/2</code>; dialects, part types and request fields that no vector covers.</p>
 
-<h2 style="font-size: 22px; margin: 28px 0 8px">References</h2>
-<dl style="margin: 0; font-size: 16px">
-<dt style="font-weight: bold">[RFC2119]</dt>
-<dd style="margin: 0 0 8px 28px">S. Bradner. <em>Key words for use in RFCs to Indicate Requirement Levels.</em> BCP 14, RFC 2119, March 1997.</dd>
-<dt style="font-weight: bold">[RFC8174]</dt>
-<dd style="margin: 0 0 8px 28px">B. Leiba. <em>Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words.</em> BCP 14, RFC 8174, May 2017.</dd>
-<dt style="font-weight: bold">[RFC8949]</dt>
-<dd style="margin: 0 0 8px 28px">C. Bormann, P. Hoffman. <em>Concise Binary Object Representation (CBOR).</em> STD 94, RFC 8949, December 2020.</dd>
-<dt style="font-weight: bold">[RFC2104]</dt>
-<dd style="margin: 0 0 8px 28px">H. Krawczyk, M. Bellare, R. Canetti. <em>HMAC: Keyed-Hashing for Message Authentication.</em> RFC 2104, February 1997.</dd>
+<h2>References</h2>
+<dl>
+<dt>[RFC2119]</dt>
+<dd>S. Bradner. <em>Key words for use in RFCs to Indicate Requirement Levels.</em> BCP 14, RFC 2119, March 1997.</dd>
+<dt>[RFC8174]</dt>
+<dd>B. Leiba. <em>Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words.</em> BCP 14, RFC 8174, May 2017.</dd>
+<dt>[RFC8949]</dt>
+<dd>C. Bormann, P. Hoffman. <em>Concise Binary Object Representation (CBOR).</em> STD 94, RFC 8949, December 2020.</dd>
+<dt>[RFC2104]</dt>
+<dd>H. Krawczyk, M. Bellare, R. Canetti. <em>HMAC: Keyed-Hashing for Message Authentication.</em> RFC 2104, February 1997.</dd>
 </dl>
 
-<hr style="border: 0; border-top: 2px solid #000000; margin: 36px 0 12px">
-<address style="font-style: normal; font-size: 14px; color: #333333; line-height: 1.6">
+<hr>
+<address>
 <a href="/">kvsig.org</a> &nbsp;·&nbsp; Editor: to be announced. Contact: the <a href="https://github.com/Podwarden/kvsig/issues">issue tracker</a>.<br>
 $Id: SPEC.md, draft 0.1, 2026-11-22 $
 </address>
 
-</div>
-</div>
 </body>
 </html>
