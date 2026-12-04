@@ -64,17 +64,20 @@ pure; `pip install 'kvsig[native]'` pulls `kvsig-native` in.
 [`.github/workflows/release-native.yml`](.github/workflows/release-native.yml)
 builds one abi3 wheel (Python 3.10+) per platform with maturin-action: Linux
 x86_64 and aarch64 (manylinux), macOS arm64 and x86_64, Windows x64, plus an
-sdist, and uploads them as workflow artifacts. It publishes nothing. It runs
-on pull requests that touch `rust/`, from the Actions tab, or on a
-`kvsig-native-v*` tag.
+sdist. On pull requests that touch `rust/` and from the Actions tab it only
+uploads them as workflow artifacts; on a `kvsig-native-v*` tag it also
+publishes them to PyPI.
 
 1. Bump `version` in `rust/Cargo.toml` and `rust/pyproject.toml` together, and
    `NATIVE_ABI` in `python/src/kvsig/_backend.py` plus `ABI` in
    `rust/py/src/lib.rs` if the interface between the two changed.
 2. Check `rust.yml` and `python.yml` (both backends on 3.10 to 3.13) are green.
-3. Run `release-native`, download the artifacts, `twine check` them, and upload
-   with a PyPI project-scoped token or trusted publishing, as for `kvsig`
-   (set up the `kvsig-native` project first, as in the one-time setup above).
+3. One-time: on pypi.org add a pending publisher for the project
+   `kvsig-native` (owner `Podwarden`, repository `kvsig`, workflow
+   `release-native.yml`, environment `pypi`). Then push the tag
+   `kvsig-native-vX.Y.Z`: the workflow checks the tag against both version
+   files and the CHANGELOG, builds five wheels and the sdist, and publishes
+   them with Trusted Publishing.
 4. Publish `kvsig-native` before a `kvsig` release that raises the
    `kvsig[native]` pin.
 5. After the first `kvsig-native` release, run `uv lock` in `python/`, commit

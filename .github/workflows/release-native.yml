@@ -1,9 +1,10 @@
 name: release-native
 
-# Builds the kvsig-native wheels and sdist. Nothing is published from here:
-# publishing is a manual step (see RELEASING.md). Runs on pull requests that
-# touch the Rust code, from the Actions tab (workflow_dispatch), or on a tag
-# `kvsig-native-v*`.
+# Builds the kvsig-native wheels and sdist on pull requests that touch the
+# Rust code and from the Actions tab (workflow_dispatch); both only upload
+# workflow artifacts. A tag `kvsig-native-vX.Y.Z` (matching the version in
+# rust/pyproject.toml and rust/Cargo.toml) also publishes them to PyPI with
+# Trusted Publishing (OIDC): no API token is stored. See RELEASING.md.
 
 on:
   workflow_dispatch:
@@ -16,6 +17,22 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    name: the tag matches the kvsig-native version
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          py=$(sed -n 's/^version = "\(.*\)"$/\1/p' rust/pyproject.toml | head -1)
+          cargo=$(sed -n 's/^version = "\(.*\)"$/\1/p' rust/Cargo.toml | head -1)
+          echo "tag ${GITHUB_REF_NAME}, pyproject ${py}, Cargo ${cargo}"
+          test "${py}" = "${cargo}"
+          test "${GITHUB_REF_NAME}" = "kvsig-native-v${py}"
+          grep -q "kvsig-native ${py}" CHANGELOG.md
+
   wheels:
     name: wheel (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
@@ -66,3 +83,26 @@ jobs:
         with:
           name: sdist
           path: rust/dist/*.tar.gz
+
+  publish-pypi:
+    name: publish to PyPI (tag)
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/kvsig-native-v')
+    needs: [version, wheels, sdist]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/kvsig-native/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist/
+          merge-multiple: true
+      - name: Five wheels and one sdist, nothing else
+        run: |
+          ls -l dist/
+          test "$(ls dist/*.whl | wc -l)" -eq 5
+          test "$(ls dist/*.tar.gz | wc -l)" -eq 1
+          test "$(ls dist | wc -l)" -eq 6
+      - uses: pypa/gh-action-pypi-publish@release/v1

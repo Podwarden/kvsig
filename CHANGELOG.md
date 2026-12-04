@@ -5,6 +5,14 @@ The library follows SemVer; spec versions are labelled `kvsig/N`.
 
 ## Unreleased
 
+## 0.2.0 (2026-12-03)
+
+`kvsig` 0.2.0 and the first release of `kvsig-native`, 0.1.0. `kvsig[native]`
+requires `kvsig-native>=0.1,<0.2`; publish `kvsig-native` first. No id or
+canonical byte of any existing vector changes: `vectors/v1` is byte-identical.
+The `@kvsig/core` notes below cover its 0.1.0 npm release; its component ids
+ship with its next release.
+
 ### kvsig-native 0.1.0 (Rust core, drop-in accelerator for `kvsig`)
 
 A Rust implementation of the whole hot path, in `rust/` (`kvsig-core`, pure
