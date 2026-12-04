@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="kvsig: keyed, content-derived identifiers for LLM chat conversations. Specification, test vectors and implementations.">
+<title>kvsig — Content-Derived Conversation Identifiers</title>
+</head>
+<body>
+<style>
+body{margin:0}
+a{color:#0000EE}a:visited{color:#551A8B}a:hover{color:#CC0000}
+</style>
+<div style="background: #FFFFFF; color: #000000; font-family: 'Times New Roman', Times, serif; font-size: 17px; line-height: 1.45; min-height: 100vh; box-sizing: border-box; padding: 24px 20px 48px">
+<div style="max-width: 760px; margin: 0 auto">
+
+<p style="margin: 0 0 8px; font-size: 15px; text-align: center">
+<a href="/">Home</a> | <a href="/spec/">Specification</a> | <a href="#vectors">Test vectors</a> | <a href="#impl">Implementations</a> | <a href="#decisions">Decisions</a> | <a href="#participate">Participate</a> | <a href="https://github.com/Podwarden/kvsig">Source</a>
+</p>
+<hr style="border: 0; border-top: 2px solid #000000; margin: 0 0 32px">
+
+<h1 style="margin: 0; font-size: 44px; font-weight: bold; text-align: center; letter-spacing: 1px">kvsig</h1>
+<p style="margin: 6px 0 0; font-size: 22px; text-align: center; font-style: italic">Content-Derived Conversation Identifiers for LLM Chat APIs</p>
+<p style="margin: 18px 0 0; text-align: center; font-size: 15px; color: #333333">
+Draft 0.1 of <code style="font-family: 'Courier New', Courier, monospace">kvsig/1</code> &nbsp;·&nbsp; Last modified 22 November 2026
+</p>
+
+<hr style="border: 0; border-top: 1px solid #000000; margin: 32px 0 24px">
+
+<h2 style="font-size: 22px; margin: 0 0 8px">Abstract</h2>
+<p style="margin: 0 0 12px">
+A coding agent may send hundreds of kilobytes of conversation with every turn, and most clients send no conversation identifier. A gateway in front of inference servers therefore sees a stream of unrelated requests. It cannot keep a conversation on the replica that holds its prompt cache, group requests into sessions, or tell a compaction from a new user.
+</p>
+<p style="margin: 0 0 12px">
+kvsig specifies how to derive <em>which conversation a stateless request belongs to</em> from the request content itself, in a way that independent components agree on. It defines a canonical form for chat requests that does not depend on the API dialect that carried them; an exact and a loose profile; keyed identifiers (HMAC-SHA-256 under a per-deployment key) for the head, each message, each prefix and the conversation; and test vectors, so that every implementation can prove it produces the same bytes and the same identifiers.
+</p>
+
+<div id="why" style="margin: 28px 0 0; padding: 18px 22px 8px; border: 2px solid #000000; background: #FFFFE0">
+<h2 style="font-size: 24px; margin: 0 0 10px">Why: one identifier instead of a header per product</h2>
+<p style="margin: 0 0 12px; font-size: 19px">
+Today, every gateway, proxy and router names the conversation its own way, and each name works only if the client sends it.
+</p>
+<div style="overflow-x: auto">
+<table border="1" cellpadding="6" cellspacing="0" style="border-collapse: collapse; width: 100%; font-size: 16px; border: 1px solid #000000; background: #FFFFFF">
+<thead>
+<tr style="background: #E0E0E0">
+<th style="text-align: left">Today</th>
+<th style="text-align: left">With kvsig</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code style="font-family: 'Courier New', Courier, monospace">x-session-id</code>, <code style="font-family: 'Courier New', Courier, monospace">x-session-token</code>, <code style="font-family: 'Courier New', Courier, monospace">x-litellm-session-id</code> and others: one header per product</td>
+<td>One identifier, defined by an open specification</td>
+</tr>
+<tr>
+<td>Works only when the client sends it; most agents send nothing</td>
+<td>Derived from the request content; no client change</td>
+</tr>
+<tr>
+<td>Agreed only between components that chose the same header</td>
+<td>Any two components that share a deployment key agree</td>
+</tr>
+<tr>
+<td>KV-aware routing hashes token blocks: tied to one engine and one tokenizer</td>
+<td>Computed before tokenization; the same for OpenAI Chat, OpenAI Responses and Anthropic Messages</td>
+</tr>
+</tbody>
+</table>
+</div>
+<pre style="margin: 14px 0 12px; padding: 10px 12px; background: #FFFFFF; border: 1px solid #808080; font-family: 'Courier New', Courier, monospace; font-size: 14px; line-height: 1.4; overflow-x: auto">Today                                 With kvsig
+
+POST /v1/messages                     POST /v1/messages
+x-session-id: 7f3a...  (if sent)      (no session header)
+{ "messages": [ ... ] }               { "messages": [ ... ] }
+
+gateway: route by header,             gateway: conv = kvsig(body, key)
+         or by nothing                         route by conv</pre>
+</div>
+
+<h2 style="font-size: 22px; margin: 28px 0 8px">Status of this work</h2>
+<p style="margin: 0 0 12px">
+This is a <strong>draft</strong>. The identifiers it produces are stable: the canonical bytes and identifiers pinned by test vector set <code style="font-family: 'Courier New', Courier, monospace">vectors/v1</code> do not change in any later release. The prose of the specification is not complete; until each section is written, the recorded decisions and the test vectors are normative. Version 1.0 will freeze the text after a period of use on real traffic and an outside review.
+</p>
+
+<h2 style="font-size: 22px; margin: 28px 0 8px">Contents</h2>
+<ol style="margin: 0; padding-left: 28px">
+<li><a href="#news">What's new</a></li>
+<li><a href="#documents">Documents</a></li>
+<li><a href="#impl">Implementations</a></li>
+<li><a href="#example">An example</a></li>
+<li><a href="#scope">What kvsig is not</a></li>
+<li><a href="#participate">How to participate</a></li>
+<li><a href="#licence">Licences</a></li>
+</ol>
+
+<hr style="border: 0; border-top: 1px solid #000000; margin: 32px 0 24px">
+
+<h2 id="news" style="font-size: 22px; margin: 0 0 8px">1. What's new</h2>
+<dl style="margin: 0">
+<dt style="font-weight: bold">4 December 2026</dt>
+<dd style="margin: 0 0 10px 28px">kvsig.org opens. Rust core and drop-in accelerator <code style="font-family: 'Courier New', Courier, monospace">kvsig-native</code> 0.1.0, with <code style="font-family: 'Courier New', Courier, monospace">kvsig</code> 0.2.0 for Python (release in progress). Component identifiers proposed (decision 0006), with a separate vector set <code style="font-family: 'Courier New', Courier, monospace">vectors/v1-components</code> (23 vectors). No existing identifier changes.</dd>
+<dt style="font-weight: bold">22 November 2026</dt>
+<dd style="margin: 0 0 10px 28px">Reference library <code style="font-family: 'Courier New', Courier, monospace">kvsig</code> 0.1.0 released for Python, and <code style="font-family: 'Courier New', Courier, monospace">@kvsig/core</code> 0.1.0 for TypeScript. Compatibility policy published. Experimental loose profile <code style="font-family: 'Courier New', Courier, monospace">loose/2</code> proposed (decision 0005).</dd>
+<dt style="font-weight: bold">21 November 2026</dt>
+<dd style="margin: 0 0 10px 28px">Test vector set <code style="font-family: 'Courier New', Courier, monospace">vectors/v1</code> (232 vectors) and the conformance runner. Dialect mappings for Anthropic Messages and OpenAI Responses.</dd>
+<dt style="font-weight: bold">20 November 2026</dt>
+<dd style="margin: 0 0 10px 28px">Repository opened. Licences, governance and the outline of the specification.</dd>
+</dl>
+
+<h2 id="documents" style="font-size: 22px; margin: 28px 0 8px">2. Documents</h2>
+<div style="overflow-x: auto">
+<table border="1" cellpadding="6" cellspacing="0" style="border-collapse: collapse; width: 100%; font-size: 16px; border: 1px solid #000000">
+<thead>
+<tr style="background: #E0E0E0">
+<th style="text-align: left">Document</th>
+<th style="text-align: left">Revision</th>
+<th style="text-align: left">Status</th>
+<th style="text-align: left">Formats</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="/spec/">The kvsig/1 specification</a></td>
+<td>draft 0.1</td>
+<td>Draft; outline</td>
+<td><a href="/spec/">HTML</a>, <a href="https://github.com/Podwarden/kvsig/blob/main/SPEC.md">Markdown</a></td>
+</tr>
+<tr id="vectors">
+<td><a href="https://github.com/Podwarden/kvsig/tree/main/vectors">Test vectors <code style="font-family: 'Courier New', Courier, monospace">vectors/v1</code></a></td>
+<td>0.1 (232 vectors)</td>
+<td>Stable</td>
+<td><a href="https://github.com/Podwarden/kvsig/tree/main/vectors/v1">JSON</a>, <a href="https://github.com/Podwarden/kvsig/blob/main/vectors/v1/manifest.json">manifest</a></td>
+</tr>
+<tr id="decisions">
+<td><a href="https://github.com/Podwarden/kvsig/tree/main/docs/decisions">Design decisions 0001–0006</a></td>
+<td>—</td>
+<td>0001 accepted; 0002–0006 proposed</td>
+<td><a href="https://github.com/Podwarden/kvsig/tree/main/docs/decisions">Markdown</a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/Podwarden/kvsig/blob/main/docs/reading-the-ids.md">Reading the identifiers</a></td>
+<td>—</td>
+<td>Informative</td>
+<td><a href="https://github.com/Podwarden/kvsig/blob/main/docs/reading-the-ids.md">Markdown</a></td>
+</tr>
+<tr>
+<td><a href="/spec/#versioning">Versioning and compatibility</a></td>
+<td>draft 0.1</td>
+<td>Normative</td>
+<td><a href="/spec/#versioning">HTML</a></td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="impl" style="font-size: 22px; margin: 28px 0 8px">3. Implementations</h2>
+<p style="margin: 0 0 12px">
+An implementation conforms when it reproduces every vector in the set it claims. The <a href="https://github.com/Podwarden/kvsig/tree/main/conformance">conformance runner</a> checks any implementation through a small adapter. To have an implementation listed here, open an issue with the runner's output.
+</p>
+<div style="overflow-x: auto">
+<table border="1" cellpadding="6" cellspacing="0" style="border-collapse: collapse; width: 100%; font-size: 16px; border: 1px solid #000000">
+<thead>
+<tr style="background: #E0E0E0">
+<th style="text-align: left">Language</th>
+<th style="text-align: left">Package</th>
+<th style="text-align: left">Version</th>
+<th style="text-align: left">Role</th>
+<th style="text-align: left">vectors/v1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Python</td>
+<td><code style="font-family: 'Courier New', Courier, monospace">kvsig</code> (PyPI)</td>
+<td>0.1.0; 0.2.0 in progress</td>
+<td>Reference</td>
+<td>232/232, Level 3</td>
+</tr>
+<tr>
+<td>TypeScript</td>
+<td><code style="font-family: 'Courier New', Courier, monospace">@kvsig/core</code> (npm)</td>
+<td>0.1.0</td>
+<td>Independent</td>
+<td>232/232, Level 3</td>
+</tr>
+<tr>
+<td>Rust</td>
+<td><code style="font-family: 'Courier New', Courier, monospace">kvsig-native</code> (PyPI)</td>
+<td>0.1.0, release in progress</td>
+<td>Accelerator for the Python package</td>
+<td>232/232, Level 3</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<p style="margin: 10px 0 12px">Level 3 means every vector for all three dialects: OpenAI Chat Completions, OpenAI Responses and Anthropic Messages. The development versions of all three, in the repository, also pass the proposed component-identifier set <code style="font-family: 'Courier New', Courier, monospace">vectors/v1-components</code>.</p>
+
+<h2 id="example" style="font-size: 22px; margin: 28px 0 8px">4. An example</h2>
+<pre style="margin: 0; padding: 12px 14px; background: #F4F4F4; border: 1px solid #808080; font-family: 'Courier New', Courier, monospace; font-size: 14px; line-height: 1.4; overflow-x: auto">$ pip install kvsig
+
+from kvsig import Key, canonicalize, ids
+
+key = Key.generate(epoch=1)    # one per deployment
+canon = canonicalize(request_body, "anthropic.messages")
+if canon is not None:          # None means "no ids"
+    i = ids(canon, key)
+    i.conv                     # conversation id
+    i.nodes[-1]                # id of the whole prefix
+    i.sys, i.tools             # the two halves of the head</pre>
+
+<h2 id="scope" style="font-size: 22px; margin: 28px 0 8px">5. What kvsig is not</h2>
+<ul style="margin: 0; padding-left: 28px">
+<li style="margin-bottom: 6px">It is message-level identity, not token-block hashing for KV caches. kvsig says <em>which conversation</em>; an engine's block hashes say <em>which blocks</em>.</li>
+<li style="margin-bottom: 6px">It does not identify conversations across deployments. Identifiers are keyed per deployment and cannot be correlated without the key.</li>
+<li style="margin-bottom: 6px">It does not hide content from a holder of the key, who can confirm a guessed message. Treat the key and its identifiers as content-adjacent; see the privacy considerations.</li>
+<li style="margin-bottom: 6px">Derived identifiers are not for OpenTelemetry's <code style="font-family: 'Courier New', Courier, monospace">gen_ai.conversation.id</code>, which is reserved for real identifiers.</li>
+</ul>
+
+<h2 id="participate" style="font-size: 22px; margin: 28px 0 8px">6. How to participate</h2>
+<p style="margin: 0 0 12px">
+Comments on the specification, the vectors and the implementations are welcome from anyone. Normative changes are open for comment for <strong>14 days</strong> before they are accepted. Contributions require a Developer Certificate of Origin sign-off.
+</p>
+<ul style="margin: 0; padding-left: 28px">
+<li style="margin-bottom: 6px">Issues and pull requests: <a href="https://github.com/Podwarden/kvsig">github.com/Podwarden/kvsig</a></li>
+<li style="margin-bottom: 6px">Discussion: in the <a href="https://github.com/Podwarden/kvsig/issues">issue tracker</a> for now; a mailing list will be announced here</li>
+<li style="margin-bottom: 6px">Security reports, privately: <a href="https://github.com/Podwarden/kvsig/security/advisories/new">GitHub private vulnerability reporting</a> (see <a href="https://github.com/Podwarden/kvsig/blob/main/SECURITY.md">SECURITY.md</a>)</li>
+<li style="margin-bottom: 6px"><a href="https://github.com/Podwarden/kvsig/blob/main/GOVERNANCE.md">Governance</a> and <a href="https://github.com/Podwarden/kvsig/blob/main/CONTRIBUTING.md">contributing</a></li>
+</ul>
+
+<h2 id="licence" style="font-size: 22px; margin: 28px 0 8px">7. Licences</h2>
+<p style="margin: 0 0 12px">
+The specification text is licensed under Creative Commons Attribution 4.0. Code and test vectors are licensed under the Apache License 2.0. kvsig originated in the conversation-identity layer of LM Warden and is maintained here as a vendor-neutral, non-commercial project.
+</p>
+
+<hr style="border: 0; border-top: 2px solid #000000; margin: 36px 0 12px">
+<address style="font-style: normal; font-size: 14px; color: #333333; line-height: 1.6">
+kvsig.org mirrors the repository at <a href="https://github.com/Podwarden/kvsig">github.com/Podwarden/kvsig</a>; where they differ, the repository is authoritative.<br>
+Editor: to be announced. Contact: the <a href="https://github.com/Podwarden/kvsig/issues">issue tracker</a>.<br>
+$Date: 2026-12-04 $ &nbsp;·&nbsp; This page uses no scripts, cookies or tracking.
+</address>
+
+</div>
+</div>
+</body>
+</html>
