@@ -47,8 +47,12 @@ jobs:
         run: uv run --with pytest pytest -q
       - run: uv run --with ruff ruff check .
       - run: uv run --with ruff ruff format --check .
-      - name: Cross-check CBOR against an independent encoder
+      - name: Cross-check CBOR against an independent encoder (python)
+        if: matrix.impl == 'python'
         run: uv run --with pytest --with cbor2 pytest -q tests/test_cbor_xcheck.py
+      - name: Cross-check CBOR against an independent encoder (native)
+        if: matrix.impl == 'native'
+        run: ../.venv-native/bin/python -m pytest -q tests/test_cbor_xcheck.py
 
   package:
     name: sdist and wheel build and pass twine check
