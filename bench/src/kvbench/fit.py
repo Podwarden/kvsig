@@ -9,7 +9,8 @@ Choices (documented in the report):
   queues and inflates TTFT, which is not prefill cost); with too few such records, or
   no spread in uncached tokens, all successful records are used instead.
 - c: from the calibration run (longer fixed outputs), least squares through the origin of
-  (total time - TTFT) on output tokens. This counts n-1 inter-token gaps for n tokens, a
+  (total time - TTFT) on output tokens, the server's
+  `usage.completion_tokens` (the requested count only where usage was absent; counted). This counts n-1 inter-token gaps for n tokens, a
   small bias for outputs of dozens of tokens or more.
 """
 
@@ -81,6 +82,7 @@ def fit_service_detail(records: list[Record], calibration: list[Record] | None =
         "prefill_records": len(sel),
         "prefill_selection": how,
         "decode_records": len(cal),
+        "decode_requested_count": sum(r.output_tokens_from_usage is False for r in cal),
     }
 
 

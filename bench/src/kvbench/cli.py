@@ -11,7 +11,7 @@ import sys
 import tempfile
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from pathlib import Path
 
 import kvsig
@@ -321,15 +321,8 @@ NULL_SERVICE = '"service": {"a": null, "b": null, "c": null}'
 
 
 def _read_dir(d: Path) -> list[Record]:
-    """Every record under `d/*.jsonl`; a record without output_tokens gets the setting's."""
-    out: list[Record] = []
-    for path in sorted(d.glob("*.jsonl")):
-        recs, setting = read_records_with_setting(path)
-        fixed = setting.get("fixed_output_tokens")
-        out += [
-            r if r.output_tokens or not fixed else replace(r, output_tokens=fixed) for r in recs
-        ]
-    return out
+    """Every record under `d/*.jsonl`."""
+    return [r for path in sorted(d.glob("*.jsonl")) for r in read_records(path)]
 
 
 def cmd_fit(args: argparse.Namespace) -> int:
@@ -353,15 +346,26 @@ def cmd_fit(args: argparse.Namespace) -> int:
         f"a = {fit['a']:.6f} s   b = {fit['b']:.3e} s/token   R2(prefill) = {fit['r2_prefill']:.4f}"
     )
     print(f"c = {fit['c']:.6f} s/token   R2(decode) = {fit['r2_decode']:.4f}")
-    print(f"prefill fit used: {fit['prefill_selection']}; decode records: {fit['decode_records']}")
+    print(
+        f"prefill fit used: {fit['prefill_selection']}; decode records: {fit['decode_records']}"
+        f" ({fit['decode_requested_count']} with the requested, not the server's, token count)"
+    )
     text = path.read_text()
+    if NULL_SERVICE not in text:
+        print(
+            f"cannot find the exact text {NULL_SERVICE} in {path}; nothing written",
+            file=sys.stderr,
+        )
+        return 1
     new = json.dumps({k: fit[k] for k in "abc"})
-    if NULL_SERVICE in text:
-        text = text.replace(NULL_SERVICE, f'"service": {new}', 1)  # keeps the file's layout
-    else:
-        cfg["service"] = {k: fit[k] for k in "abc"}
-        text = json.dumps(cfg, indent=2) + "\n"
-    path.write_text(text)
+    path.write_text(text.replace(NULL_SERVICE, f'"service": {new}', 1))  # keeps the layout
+    after = load_config(path)
+    if {**after, "service": None} != {**cfg, "service": None} or any(
+        after["service"].get(k) != fit[k] for k in "abc"
+    ):
+        path.write_text(text)
+        print("config changed outside service; original restored", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -607,7 +611,13 @@ def cmd_run_openrouter(args: argparse.Namespace) -> int:
             )
             print(json.dumps({"dry_run": est, "setting": meta}))
         else:
-            setting = {**meta, "sessions": len(sessions), "rate": committed["rate"]}
+            setting = {
+                **meta,
+                "sessions": len(sessions),
+                "rate": committed["rate"],
+                # OR and OR-K have no routing of ours to time
+                "route_timing": "measured" if arm in ("RR-P", "KC-P") else "none",
+            }
             _write_jsonl(out / f"{arm}.jsonl", ({**asdict(r), "setting": setting} for r in records))
         breakdown = Counter(r.error for r in records if r.error is not None)
         detail = ", ".join(f"{k}={v}" for k, v in sorted(breakdown.items())) or "none"

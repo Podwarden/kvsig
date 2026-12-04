@@ -45,6 +45,7 @@ class Outcome:
     ttft_s: float | None = None
     total_s: float | None = None  # send to end of stream
     cached_tokens: int | None = None
+    completion_tokens: int | None = None  # usage.completion_tokens
     prompt_tokens: int | None = None  # None: keep the tokenizer's count
     error: str | None = None
     cost_usd: float | None = None
@@ -79,7 +80,8 @@ async def drive_sessions(
     (no record, nothing sent): the budget stop of the OpenRouter driver. `stop`, if given, is
     an event whose setting wakes every pending sleep (start times, gaps) so the sessions reach
     their next gate check at once instead of idling through the schedule. `output_tokens`, if
-    given, is stored on every sent record (the fixed `max_tokens`).
+    given, is the fallback `Record.output_tokens` (the fixed `max_tokens`) when the response has no
+    `usage.completion_tokens`; otherwise the server's count is stored.
     """
     t0 = clock()
 
@@ -157,7 +159,10 @@ async def drive_sessions(
             error=out.error,
             cost_usd=out.cost_usd,
             total_s=None if failed else out.total_s,
-            output_tokens=output_tokens,
+            output_tokens=(
+                out.completion_tokens if out.completion_tokens is not None else output_tokens
+            ),
+            output_tokens_from_usage=out.completion_tokens is not None,
             load=load,
         )
 
@@ -235,9 +240,12 @@ async def _stream_request(
             if t_first is None and _has_token(chunk):
                 t_first = clock()
     t_end = clock()
-    cached = prompt = cost = None
+    cached = prompt = cost = completion = None
     if isinstance(usage, dict):
         prompt = usage.get("prompt_tokens")
+        raw_c = usage.get("completion_tokens")
+        if isinstance(raw_c, int) and not isinstance(raw_c, bool):
+            completion = raw_c
         raw = usage.get("cost")
         if isinstance(raw, int | float) and not isinstance(raw, bool):
             cost = float(raw)
@@ -249,6 +257,7 @@ async def _stream_request(
         total_s=t_end - t_send,
         cached_tokens=cached,
         prompt_tokens=prompt,
+        completion_tokens=completion,
         error=None if t_first is not None else "no_output",
         cost_usd=cost,
         provider=provider,

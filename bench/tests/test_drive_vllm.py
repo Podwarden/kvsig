@@ -284,3 +284,10 @@ def test_cli_error_breakdown(tmp_path, monkeypatch, capsys):
 
     assert asyncio.run(go()) == 0
     assert "RR: 2 records, errors: 429=2" in capsys.readouterr().out
+
+
+def test_output_tokens_is_the_servers_count_else_the_requested_one():
+    (r,) = run([FakeOpenAI(completion_tokens=5)], rr(1), [(0.0, session("a", 1, words=10))])
+    assert r.output_tokens == 5 and r.output_tokens_from_usage is True  # asked for 16
+    (r,) = run([FakeOpenAI(no_usage=True)], rr(1), [(0.0, session("a", 1, words=10))])
+    assert r.output_tokens == 16 and r.output_tokens_from_usage is False  # fallback, marked

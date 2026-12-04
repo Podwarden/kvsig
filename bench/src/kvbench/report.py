@@ -164,7 +164,9 @@ def _guard_table(cells: dict[str, tuple[dict, dict]], cfg: dict) -> str:
 def _part3_section(arms: dict[str, tuple[dict, dict, list[int]]], verdict: dict) -> str:
     names = _ordered(arms, ARM_ORDER)
     summary = {n: arms[n][0] for n in names}
-    lines = [policy_table(summary, names), ""]
+    route = {n: summary[n]["route_us_p50"] if arms[n][1].get("route_timing") == "measured" else None
+             for n in names}  # fmt: skip
+    lines = [policy_table(summary, names, route=route), ""]
     # cost on the (session, turn) pairs that succeeded in every arm that has costs
     pair_sets = [{(s, t): c for s, t, c in summary[n]["cost_pairs"]} for n in names]
     shared = set.intersection(*(set(p) for p in pair_sets)) if pair_sets else set()
@@ -211,6 +213,14 @@ def _part3_section(arms: dict[str, tuple[dict, dict, list[int]]], verdict: dict)
         "",
     ]
     return "\n".join(lines)
+
+
+def _route_note(measured: bool) -> str:
+    return (
+        "Routing time is measured live."
+        if measured
+        else f"Routing time: {NA} (not recorded for these results)."
+    )
 
 
 def _provider_of(idx: int, providers: list[str]) -> str:
@@ -390,9 +400,13 @@ def render_report(
         L += [
             f"Part 2 (GPUs), committed setting ({', '.join(bits)}), vLLM "
             f"{cfg['part2']['vllm_version']}, flags: {' '.join(cfg['part2']['flags'])}. "
-            "Routing time is measured live.",
+            + _route_note(setting.get("route_timing") == "measured"),
             "",
-            policy_table(summ, _ordered(summ, POLICY_ORDER)),
+            policy_table(
+                summ,
+                _ordered(summ, POLICY_ORDER),
+                route=None if setting.get("route_timing") == "measured" else {},
+            ),
             "",
         ]
 
@@ -404,8 +418,8 @@ def render_report(
         provs = next((s.get("providers") for _, s, _ in part3.values() if s.get("providers")), None)
         L += [
             f"Part 3 (providers), model `{model or cfg['part3'].get('model') or NA}`, providers "
-            f"{', '.join(provs or cfg['part3'].get('providers') or []) or NA}. Routing time is "
-            "measured live.",
+            f"{', '.join(provs or cfg['part3'].get('providers') or []) or NA}. "
+            + _route_note(any(s.get("route_timing") == "measured" for _, s, _ in part3.values())),
             "",
             _part3_section(part3, verdict),
         ]

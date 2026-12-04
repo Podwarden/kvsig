@@ -50,7 +50,8 @@ class Record:
     # live runs only (None in the simulator): wall time to the last token, generated tokens
     # requested, and requests already in flight on the chosen replica when this one was sent
     total_s: float | None = None
-    output_tokens: int | None = None
+    output_tokens: int | None = None  # usage.completion_tokens, else the requested max_tokens
+    output_tokens_from_usage: bool | None = None  # False: the requested value (no usage)
     load: int | None = None
 
 

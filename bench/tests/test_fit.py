@@ -92,3 +92,33 @@ def test_fit_command_writes_service_once(tmp_path, capsys):
     before = cfg_path.read_text()
     assert cli.main(["fit", *base]) == 1  # not null any more: refuses
     assert cfg_path.read_text() == before
+
+
+def test_fit_uses_the_servers_token_count_not_the_requested_one():
+    recs, calib = synthetic()
+    # the server stopped at 200 of the 256 requested tokens: time follows the 200
+    short = [
+        _rec("part2", "RR", r.prompt_tokens, 0, r.ttft_s, r.ttft_s + 200 * C, 200, 0, r.turn)
+        for r in calib
+    ]
+    for r in short:
+        r.output_tokens_from_usage = True
+    _, _, c = fit_service(recs, short)
+    assert close(c, C)
+    wrong = [Record(**{**r.__dict__, "output_tokens": 256}) for r in short]
+    assert not close(fit_service(recs, wrong)[2], C)  # what the requested count would give
+
+
+def test_fit_command_refuses_when_null_text_not_found(tmp_path, capsys):
+    cfg = json.loads(CONFIG.read_text())
+    cfg_path = tmp_path / "v1.json"
+    cfg_path.write_text(json.dumps(cfg, indent=2))  # service nulls on separate lines
+    recs, calib = synthetic()
+    res = tmp_path / "res" / "v1"
+    _write(res / "part2" / "RR.jsonl", recs, {"replicas": 4})
+    _write(res / "part2-calibration" / "RR.jsonl", calib, {"replicas": 1})
+    before = cfg_path.read_text()
+    base = ["--config", str(cfg_path), "--results-dir", str(tmp_path / "res")]
+    assert cli.main(["fit", *base]) == 1
+    assert "cannot find the exact text" in capsys.readouterr().err
+    assert cfg_path.read_text() == before

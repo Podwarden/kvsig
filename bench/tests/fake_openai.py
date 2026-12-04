@@ -30,6 +30,7 @@ class FakeOpenAI:
         provider: str | None = None,  # OpenRouter: top-level `provider` of every chunk
         echo_pin: bool = False,  # answer with the pinned provider.order[0] (wins over provider)
         cost: float | None = None,  # OpenRouter: usage.cost
+        completion_tokens: int = 3,  # usage.completion_tokens
         key_usage: float = 0.0,  # GET /api/v1/key data.usage
         bill: float = 0.0,  # added to key_usage per completion (the key counter moves)
         key_status: int = 200,
@@ -49,6 +50,7 @@ class FakeOpenAI:
         self.provider = provider
         self.echo_pin = echo_pin
         self.cost = cost
+        self.completion_tokens = completion_tokens
         self.key_usage = key_usage
         self.bill = bill
         self.key_status = key_status
@@ -132,7 +134,10 @@ class FakeOpenAI:
             {"choices": [{"index": 0, "delta": {}, "finish_reason": "length"}]},
         )
         if not self.no_usage:
-            usage: dict = {"prompt_tokens": self.prompt_tokens, "completion_tokens": 3}
+            usage: dict = {
+                "prompt_tokens": self.prompt_tokens,
+                "completion_tokens": self.completion_tokens,
+            }
             if not self.no_details:
                 usage["prompt_tokens_details"] = {"cached_tokens": self.cached_tokens}
             if self.cost is not None:
