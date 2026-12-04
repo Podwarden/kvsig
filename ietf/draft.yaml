@@ -1,9 +1,8 @@
 # Front matter for the Internet-Draft built from ../SPEC.md (see README.md).
-# docname and author are placeholders until the editor is named:
-# an individual draft is named draft-<first author's surname>-kvsig.
+# An individual draft is named draft-<first author's surname>-kvsig.
 title: "Content-Derived Conversation Identifiers for LLM Chat APIs (kvsig/1)"
 abbrev: kvsig
-docname: draft-SURNAME-kvsig-00
+docname: draft-petrov-kvsig-00
 category: info
 submissiontype: IETF
 ipr: trust200902
@@ -22,5 +21,7 @@ venue:
   github: "Podwarden/kvsig"
   latest: "https://kvsig.org/spec/"
 author:
-  - name: TO BE ANNOUNCED
+  - name: Ingvar Petrov
+    ins: I. Petrov
     org: PodWarden
+    email: ip@podwarden.com

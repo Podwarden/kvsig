@@ -11,6 +11,8 @@ vectors win and the disagreement is a bug in the text. The decisions in
 rules and are informative. Parts of this text that are not settled are marked
 "Open issue".
 
+Editor: Ingvar Petrov (PodWarden).
+
 Licence: [CC BY 4.0](LICENSE-SPEC).
 
 The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD NOT,

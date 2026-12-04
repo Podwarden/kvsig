@@ -20,11 +20,14 @@ draft as an artifact.
 
 ## Before the first submission
 
-1. **Name the draft.** Set `author` and `docname` in `draft.yaml`. An
-   individual draft is named `draft-<first author's surname>-kvsig-00`.
+1. **Name the draft.** Done: `draft-petrov-kvsig-00`, author Ingvar Petrov
+   (PodWarden). An individual draft is named after its first author's
+   surname; `author` and `docname` are in `draft.yaml`.
 2. **Rights and patents.** Submitting grants the IETF Trust a licence to the
    text, under the Trust Legal Provisions. Any patent or application known to
-   cover the technique must be disclosed (BCP 79).
+   cover the technique must be disclosed (BCP 79). PodWarden holds none and
+   has applied for none (confirmed 2026-12-04), so there is nothing to
+   disclose.
 3. **Submit.** Create an account on <https://datatracker.ietf.org/>, upload
    the `.xml` at <https://datatracker.ietf.org/submit/>, and confirm from the
    author email address. Revisions go up as `-01`, `-02` and so on, and each
