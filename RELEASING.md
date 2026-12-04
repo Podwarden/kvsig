@@ -80,9 +80,8 @@ publishes them to PyPI.
    them with Trusted Publishing.
 4. Publish `kvsig-native` before a `kvsig` release that raises the
    `kvsig[native]` pin.
-5. After the first `kvsig-native` release, run `uv lock` in `python/`, commit
-   the lock, and drop `UV_FROZEN` from `python.yml`. Until then `uv` cannot
-   resolve the `native` extra, so run `uv run --frozen` locally.
+5. After a `kvsig-native` release, run `uv lock` in `python/` so the lock
+   resolves the `native` extra to it, and commit the lock.
 
 The same compatibility rule applies: no release may change canonical bytes or
 ids for an existing spec label or loose profile; the differential test and the
