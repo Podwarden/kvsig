@@ -352,7 +352,7 @@ def render_report(
             "",
         ]
 
-    L += [f"## Part 1: {PART_LABEL[1]}", ""]
+    L += [f"## {PART_LABEL[1]}", ""]
     committed_cell = part1_cells.get(committed_name)
     if committed_cell is None:
         L += [f"Committed setting: {NOT_RUN}.", ""]
@@ -376,7 +376,7 @@ def render_report(
     L += [_sweep(part1_cells, cfg) if part1_cells else f"{NOT_RUN}.\n"]
     L += ["### Part 1 (simulation): guard sweep", "", _guard_table(part1_cells, cfg)]
 
-    L += [f"## Part 2: {PART_LABEL[2]}", ""]
+    L += [f"## {PART_LABEL[2]}", ""]
     if part2 is None:
         L += [f"Part 2 (GPUs): {NOT_RUN}.", ""]
     else:
@@ -396,7 +396,7 @@ def render_report(
             "",
         ]
 
-    L += [f"## Part 3: {PART_LABEL[3]}", ""]
+    L += [f"## {PART_LABEL[3]}", ""]
     if not part3:
         L += [f"Part 3 (providers): {NOT_RUN}.", ""]
     else:

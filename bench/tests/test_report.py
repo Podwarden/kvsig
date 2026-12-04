@@ -61,9 +61,9 @@ def test_report_has_every_section_and_verdict(tmp_path):
     for heading in (
         "## Method",
         "## Config",
-        "## Part 1",
-        "## Part 2",
-        "## Part 3",
+        "## Part 1 (simulation)",
+        "## Part 2 (GPUs)",
+        "## Part 3 (providers)",
         "## Bar",
         "## Caveats",
     ):
