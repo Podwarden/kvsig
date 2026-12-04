@@ -146,3 +146,15 @@ def test_load_reads_pinned_revision(tmp_path, monkeypatch, traj):
     assert seen["repo_type"] == "dataset"
     with pytest.raises(ValueError):
         list(datasets.load("nope", "train", 1, tmp_path))
+
+
+def test_turn_output_is_assistant_message(traj, session):
+    assistants = [m for m in traj["trajectory"] if m["role"] == "assistant"]
+    assert len(assistants) == len(session.turns)
+    for k, turn in enumerate(session.turns):
+        want = {key: v for key, v in assistants[k].items() if v is not None}
+        want.setdefault("content", None)
+        assert turn.output == want
+        if k < len(session.turns) - 1:
+            nxt = session.turns[k + 1].body["messages"]
+            assert turn.output == nxt[len(turn.body["messages"])]

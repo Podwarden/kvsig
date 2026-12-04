@@ -19,6 +19,7 @@ class Turn:
     body: dict
     prompt_chars: int
     output_tokens: int
+    output: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ def trajectory_to_session(traj: dict, *, session_id: str, scaffold: str) -> Sess
                 body=body,
                 prompt_chars=len(json.dumps(prefix)),
                 output_tokens=0,
+                output=msg,
             )
         )
     return Session(id=session_id, task=traj["instance_id"], scaffold=scaffold, turns=tuple(turns))
