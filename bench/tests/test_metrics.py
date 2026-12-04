@@ -77,7 +77,9 @@ def test_percentiles_cost_and_agreement():
 
 
 def s(share, ttft, cost=0.0, ok=10, errors=0):
+    each = cost / ok if ok else 0.0
     return {
+        "cost_pairs": [["s", i, each] for i in range(ok)],
         "cached_share": share,
         "ttft_p50": ttft,
         "cost_usd": cost,
@@ -182,12 +184,36 @@ def test_bar_zero_rr_ttft_is_not_run():
     assert r["part2"]["passed"] is False
 
 
-def test_bar_part3_unequal_successes_not_comparable():
+def test_bar_part3_unequal_successes_compare_on_intersection():
+    # RR: 10 ok at 0.1 each; KC: only turns 0-3 succeeded, at 0.025 each
     p = {"RR-P": s(0, 1, 1.0, ok=10, errors=0), "KC-P": s(0, 1, 0.1, ok=4, errors=6)}
-    r = bar(GOOD1, p, GOOD1)
-    assert r["part3"]["status"] == "not comparable"
-    assert r["part3"]["passed"] is False and r["met"] is False
-    assert r["part3"]["kc_p_errors"] == 6 and r["part3"]["rr_p_errors"] == 0
+    r = bar(GOOD1, p, GOOD1)["part3"]
+    assert r["status"] == "pass" and r["passed"] is True
+    assert r["pairs_used"] == 4 and r["rr_p_pairs_dropped"] == 6 and r["kc_p_pairs_dropped"] == 0
+    assert r["rr_p_cost_usd"] == pytest.approx(0.4) and r["kc_p_cost_usd"] == pytest.approx(0.1)
+    assert r["kc_p_errors"] == 6 and r["rr_p_errors"] == 0
+
+
+def test_bar_part3_intersection_must_pass_on_shared_pairs_only():
+    # KC's cheap successes are on turns RR failed: they must not count
+    rr = s(0, 1, 0.4, ok=4)
+    kc = s(0, 1, 0.4, ok=4)
+    kc["cost_pairs"] = [["s", i + 4, 0.001] for i in range(3)] + [["s", 0, 0.1]]
+    r = bar(GOOD1, {"RR-P": rr, "KC-P": kc}, GOOD1)["part3"]
+    assert r["pairs_used"] == 1 and r["passed"] is False
+
+
+def test_bar_part3_empty_intersection_not_comparable():
+    rr, kc = s(0, 1, 1.0, ok=2), s(0, 1, 0.1, ok=2)
+    kc["cost_pairs"] = [["s", 7, 0.05], ["s", 8, 0.05]]
+    r = bar(GOOD1, {"RR-P": rr, "KC-P": kc}, GOOD1)
+    assert r["part3"]["status"] == "not comparable" and r["part3"]["passed"] is False
+    assert r["met"] is False
+
+
+def test_cost_pairs_carry_session_and_turn():
+    rs = [rec(session="a", turn=2, cost_usd=0.1), rec(session="a", turn=3, cost_usd=0.1, error="x")]
+    assert summarize(rs)["RR"]["cost_pairs"] == [["a", 2, 0.1]]
 
 
 def test_imbalance_counts_idle_replica():

@@ -36,7 +36,7 @@ def session(sid, n_turns=2, words=10, system="You are an agent."):
 def go(arm, sessions_at, server, cfg=CFG, **kw):
     meta: dict = {}
     kw.setdefault("stop_usd", 45.0)
-    kw.setdefault("key_interval_s", 0.0)
+    kw.setdefault("key_interval_s", 0.02)
 
     async def main():
         async with server:
@@ -74,6 +74,18 @@ def test_salt_adds_system_message_and_handles_parts():
     assert out["messages"][1:] == body["messages"]
     parts = {"messages": [{"role": "system", "content": [{"type": "text", "text": "S"}]}]}
     assert salt(parts, "n")["messages"][0]["content"][0]["text"] == "[arm n] S"
+
+
+def test_salt_goes_to_the_very_start_of_the_prompt():
+    body = {
+        "messages": [
+            {"role": "user", "content": "hi"},
+            {"role": "system", "content": "late system"},
+        ]
+    }
+    out = salt(body, "n")
+    assert out["messages"][0] == {"role": "system", "content": "[arm n] "}
+    assert out["messages"][1:] == body["messages"]  # the later system message is not salted
 
 
 # --- fields per arm ---
@@ -200,7 +212,7 @@ def test_budget_not_hit_runs_everything():
     srv = FakeOpenAI(provider="alpha", key_usage=5.0, bill=0.01)
     recs, meta = go("OR", [(0.0, session("a", n_turns=4))], srv)
     assert len(recs) == 4 and meta["stopped_by_budget"] is False
-    assert srv.key_calls >= 4
+    assert srv.key_calls >= 2
 
 
 def test_budget_counts_reported_costs_when_key_lags():
@@ -216,6 +228,9 @@ def test_key_endpoint_failure_stops_without_sending():
     assert meta["stopped_by_budget"] is True and meta["stop_reason"] == "key_error"
 
 
+SLOW = {**CFG, "gap": {"mu": -1.5, "sigma": 0.05}}  # ~0.22 s between turns
+
+
 def test_key_endpoint_failure_midrun_stops():
     srv = FakeOpenAI(provider="alpha", cost=0.01)
     original_key = srv._key
@@ -226,9 +241,53 @@ def test_key_endpoint_failure_midrun_stops():
         return await original_key(request)
 
     srv._key = key
-    recs, meta = go("OR", [(0.0, session("a", n_turns=5))], srv)
+    recs, meta = go("OR", [(0.0, session("a", n_turns=5))], srv, cfg=SLOW)
     assert len(recs) == 1 and meta["stopped_by_budget"] is True
     assert meta["stop_reason"] == "key_error"
+
+
+def test_response_without_cost_triggers_immediate_refresh():
+    # no usage.cost: the key counter is the only signal; the background tick is an hour away
+    srv = FakeOpenAI(provider="alpha", key_usage=0.0, bill=50.0)
+    recs, meta = go("OR", [(0.0, session("a", n_turns=5))], srv, cfg=SLOW, key_interval_s=3600.0)
+    assert len(recs) == 1 and meta["stopped_by_budget"] is True and meta["stop_reason"] == "budget"
+
+
+def test_gate_never_waits_on_the_key_endpoint():
+    srv = FakeOpenAI(provider="alpha", cost=0.01, key_delay=1.0)
+    recs, meta = go("OR", [(0.0, session("a", n_turns=4))], srv, key_interval_s=0.01)
+    assert len(recs) == 4
+    assert max(srv.request_times) - min(srv.request_times) < 0.5  # schedule not held by /key
+
+
+def test_stop_ends_promptly_instead_of_idling_through_the_schedule():
+    import time
+
+    long_gap = {**CFG, "gap": {"mu": 3.0, "sigma": 0.05}}  # ~20 s gaps
+    srv = FakeOpenAI(provider="alpha", cost=100.0)
+    t0 = time.monotonic()
+    recs, meta = go(
+        "OR", [(0.0, session("a", n_turns=4)), (0.5, session("b", 4))], srv, cfg=long_gap
+    )
+    assert time.monotonic() - t0 < 5.0
+    assert meta["stopped_by_budget"] is True and 1 <= len(recs) <= 2
+
+
+def test_failed_closing_read_is_not_a_budget_stop():
+    srv = FakeOpenAI(provider="alpha", cost=0.01)
+    original_key = srv._key
+    calls = []
+
+    async def key(request):
+        calls.append(1)
+        if len(calls) > 1:  # baseline fine, every later read (incl. the closing one) fails
+            srv.key_status = 500
+        return await original_key(request)
+
+    srv._key = key
+    recs, meta = go("OR", [(0.0, session("a", n_turns=1))], srv, key_interval_s=3600.0)
+    assert len(recs) == 1 and meta["spend_after"] is None and meta["spend_after_error"] is True
+    assert meta["stopped_by_budget"] is False
 
 
 def test_baseline_given_is_the_start_of_spend():
@@ -241,9 +300,9 @@ def test_baseline_given_is_the_start_of_spend():
 
 
 def test_key_checked_at_least_every_interval():
-    srv = FakeOpenAI(provider="alpha")
+    srv = FakeOpenAI(provider="alpha", cost=0.01)
     go("OR", [(0.0, session("a", n_turns=6))], srv, key_interval_s=3600.0)
-    assert srv.key_calls == 3  # baseline, first-turn gate, closing read; later gates reuse
+    assert srv.key_calls == 2  # baseline and closing read; gates never fetch
 
 
 # --- the key never leaks ---
@@ -409,14 +468,49 @@ def test_cli_dry_run_prints_estimate(tmp_path, served, monkeypatch, capsys):
     assert len(served.requests) == 3 and SECRET not in cap.out + cap.err
 
 
-def test_cli_runs_arms_and_budget_covers_whole_run(tmp_path, served, monkeypatch, capsys):
+def test_cli_arms_run_concurrently_and_a_stop_truncates_all_at_one_point(
+    tmp_path, served, monkeypatch, capsys
+):
     monkeypatch.setenv("OPENROUTER_API_KEY", SECRET)
     argv = ["run-openrouter", "--arms", "OR,OR-K", "--stop-usd", "2.0"]
     argv += ["--base-url", served.url + "/api/v1"] + cli_setup(tmp_path)
     assert cli.main(argv) == 1  # stopped by budget
     out = tmp_path / "res" / "v1" / "part3"
-    rows = [json.loads(line) for line in (out / "OR.jsonl").read_text().splitlines()]
-    assert 1 <= len(rows) < 6 and rows[0]["setting"]["stopped_by_budget"] is True
-    assert rows[0]["policy"] == "OR" and rows[0]["part"] == "part3"
-    assert not (out / "OR-K.jsonl").exists()  # later arms are skipped once the cap is hit
-    assert SECRET not in (out / "OR.jsonl").read_text() + capsys.readouterr().out
+    rows = {
+        arm: [json.loads(line) for line in (out / f"{arm}.jsonl").read_text().splitlines()]
+        for arm in ("OR", "OR-K")
+    }
+    for arm, rs in rows.items():
+        assert rs and rs[0]["setting"]["stopped_by_budget"] is True and rs[0]["policy"] == arm
+    assert rows["OR"][0]["setting"]["nonce"] != rows["OR-K"][0]["setting"]["nonce"]
+    total = sum(map(len, rows.values()))
+    assert 4 <= total < 12  # 12 planned (2 sessions x 3 turns x 2 arms); 0.5 each, cap 2.0
+    assert abs(len(rows["OR"]) - len(rows["OR-K"])) <= 2  # neither arm starved
+    assert SECRET not in "".join((out / f"{a}.jsonl").read_text() for a in rows)
+    assert SECRET not in capsys.readouterr().out
+
+
+def test_run_arms_share_one_budget_and_schedule():
+    from kvbench.drive_openrouter import run_arms
+
+    srv = FakeOpenAI(provider="alpha", echo_pin=True, cost=1.0, bill=1.0)
+    s = [(0.0, session("a", n_turns=6)), (0.0, session("b", n_turns=6))]
+
+    async def main():
+        async with srv:
+            return await run_arms(
+                ["RR-P", "KC-P", "OR", "OR-K"],
+                s,
+                {**CFG, "gap": {"mu": -3.0, "sigma": 0.05}},
+                api_key=SECRET,
+                stop_usd=20.0,
+                base_url=srv.url + "/api/v1",
+                key_interval_s=0.02,
+            )
+
+    out = asyncio.run(main())
+    counts = {a: len(r) for a, (r, _) in out.items()}
+    assert 20 <= sum(counts.values()) <= 28  # one shared sum, not 20 per arm
+    assert max(counts.values()) - min(counts.values()) <= 4
+    assert len({m["nonce"] for _, m in out.values()}) == 4
+    assert all(m["stopped_by_budget"] for _, m in out.values())

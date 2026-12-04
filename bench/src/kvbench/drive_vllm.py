@@ -66,6 +66,7 @@ async def drive_sessions(
     part: str = PART,
     clock: Callable[[], float] = time.monotonic,
     gate: Callable[[Session, int], Awaitable[bool]] | None = None,
+    stop: asyncio.Event | None = None,
 ) -> list[Record]:
     """Run every session concurrently on the wall clock; records come back in send order.
 
@@ -73,9 +74,21 @@ async def drive_sessions(
     tokenizer that raises all become records with `error` set, and the session goes on
     with its next turn after the gap. Turns over `max_prompt_tokens` are never sent.
     `gate(session, turn)`, if given, is awaited before each turn; False ends that session
-    (no record, nothing sent): the budget stop of the OpenRouter driver.
+    (no record, nothing sent): the budget stop of the OpenRouter driver. `stop`, if given, is
+    an event whose setting wakes every pending sleep (start times, gaps) so the sessions reach
+    their next gate check at once instead of idling through the schedule.
     """
     t0 = clock()
+
+    async def nap(delay: float) -> None:
+        if stop is None:
+            await asyncio.sleep(delay)
+            return
+        try:
+            await asyncio.wait_for(stop.wait(), delay)
+        except TimeoutError:
+            pass
+
     in_flight = [0] * n_replicas
     records: list[Record | None] = []
 
@@ -144,13 +157,13 @@ async def drive_sessions(
     async def one_session(pos: int, start: float, sess: Session) -> None:
         wait = start - (clock() - t0)
         if wait > 0:
-            await asyncio.sleep(wait)
+            await nap(wait)
         for k in range(len(sess.turns)):
             if gate is not None and not await gate(sess, k):
                 return
             await one_turn(sess, k)
             if k + 1 < len(sess.turns):
-                await asyncio.sleep(gaps[pos][k])
+                await nap(gaps[pos][k])
 
     async with asyncio.TaskGroup() as tg:
         for pos, (start, sess) in enumerate(sessions_at):

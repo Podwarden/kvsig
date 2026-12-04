@@ -14,7 +14,6 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict
 from pathlib import Path
 
-import httpx
 import kvsig
 
 from kvbench import datasets, drive_openrouter
@@ -484,54 +483,46 @@ def cmd_run_openrouter(args: argparse.Namespace) -> int:
     if args.dry_run:
         arms, at = ["RR-P"], [(0.0, sessions[0])] if sessions else []
     out = work / "part3"
-    common = {
-        "api_key": key,
-        "stop_usd": args.stop_usd,
-        "base_url": args.base_url,
-        "timeout_s": args.timeout,
-    }
 
-    async def run_all() -> int:
-        # one baseline for every arm: --stop-usd bounds the whole run, not each arm
-        async with httpx.AsyncClient(
-            trust_env=False, headers={"Authorization": f"Bearer {key}"}
-        ) as client:
-            baseline = await drive_openrouter.fetch_usage(client, args.base_url.rstrip("/"))
-        status = 0
-        for arm in arms:
-            meta: dict = {}
-            records = await drive_openrouter.run_openrouter(
-                arm, at, cfg, baseline=baseline, meta=meta, **common
-            )
-            if args.dry_run:
-                est = drive_openrouter.dry_run_estimate(
-                    records, planned, stop_usd=args.stop_usd, arms=len(drive_openrouter.ARMS)
-                )
-                print(json.dumps({"dry_run": est, "setting": meta}))
-            else:
-                setting = {**meta, "sessions": len(sessions), "rate": committed["rate"]}
-                _write_jsonl(
-                    out / f"{arm}.jsonl", ({**asdict(r), "setting": setting} for r in records)
-                )
-            breakdown = Counter(r.error for r in records if r.error is not None)
-            detail = ", ".join(f"{k}={v}" for k, v in sorted(breakdown.items())) or "none"
-            print(
-                f"{arm}: {len(records)} records, errors: {detail}, spend since start "
-                f"{(meta['spend_after'] or 0) - baseline:.4f} USD",
-                file=sys.stderr if args.dry_run else sys.stdout,
-                flush=True,
-            )
-            if meta["stopped_by_budget"]:
-                print(f"{arm}: stopped ({meta['stop_reason']}); remaining arms skipped", flush=True)
-                status = 1
-                break
-        return status
+    async def run_all() -> dict:
+        # all arms at once on one schedule under one shared budget (ruling R17)
+        return await drive_openrouter.run_arms(
+            arms,
+            at,
+            cfg,
+            api_key=key,
+            stop_usd=args.stop_usd,
+            base_url=args.base_url,
+            timeout_s=args.timeout,
+        )
 
-    try:
-        return asyncio.run(run_all())
-    except drive_openrouter.KeyReadError as exc:
-        print(f"cannot read the key's usage ({exc}); not starting", file=sys.stderr)
-        return 1
+    results = asyncio.run(run_all())
+    status = 0
+    for arm, (records, meta) in results.items():
+        if args.dry_run:
+            est = drive_openrouter.dry_run_estimate(
+                records, planned, stop_usd=args.stop_usd, arms=len(drive_openrouter.ARMS)
+            )
+            print(json.dumps({"dry_run": est, "setting": meta}))
+        else:
+            setting = {**meta, "sessions": len(sessions), "rate": committed["rate"]}
+            _write_jsonl(out / f"{arm}.jsonl", ({**asdict(r), "setting": setting} for r in records))
+        breakdown = Counter(r.error for r in records if r.error is not None)
+        detail = ", ".join(f"{k}={v}" for k, v in sorted(breakdown.items())) or "none"
+        spent = (
+            None
+            if meta["spend_after"] is None
+            else meta["spend_after"] - (meta["spend_before"] or 0)
+        )
+        print(
+            f"{arm}: {len(records)} records, errors: {detail}, run spend so far {spent} USD",
+            file=sys.stderr if args.dry_run else sys.stdout,
+            flush=True,
+        )
+        if meta["stopped_by_budget"]:
+            print(f"{arm}: stopped ({meta['stop_reason']})", file=sys.stderr, flush=True)
+            status = 1
+    return status
 
 
 def _add_run_openrouter(p: argparse.ArgumentParser) -> None:

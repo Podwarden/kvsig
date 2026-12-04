@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 
 from aiohttp import web
 
@@ -32,6 +33,7 @@ class FakeOpenAI:
         key_usage: float = 0.0,  # GET /api/v1/key data.usage
         bill: float = 0.0,  # added to key_usage per completion (the key counter moves)
         key_status: int = 200,
+        key_delay: float = 0.0,  # sleep before answering /key, from its second call on
     ):
         self.reply = reply
         self.prompt_tokens = prompt_tokens
@@ -50,6 +52,8 @@ class FakeOpenAI:
         self.key_usage = key_usage
         self.bill = bill
         self.key_status = key_status
+        self.key_delay = key_delay
+        self.request_times: list[float] = []
         self.key_calls = 0
         self.key_auth: list[str | None] = []
         self.reset_calls = 0
@@ -81,6 +85,8 @@ class FakeOpenAI:
 
     async def _key(self, request: web.Request) -> web.Response:
         self.key_calls += 1
+        if self.key_delay and self.key_calls > 1:
+            await asyncio.sleep(self.key_delay)
         self.key_auth.append(request.headers.get("Authorization"))
         if self.key_status != 200:
             return web.json_response({"error": "forced"}, status=self.key_status)
@@ -89,6 +95,7 @@ class FakeOpenAI:
     async def _completions(self, request: web.Request) -> web.StreamResponse:
         body = await request.json()
         self.requests.append(body)
+        self.request_times.append(time.monotonic())
         self.key_usage += self.bill
         if self.delay:
             await asyncio.sleep(self.delay)

@@ -18,11 +18,17 @@ provider's cache from someone else. `salt` prepends `[arm <nonce>] ` to the syst
 one random nonce per arm, the same for every session of that arm, so within an arm sessions
 still share their head, while no arm can warm another's cache.
 
-Spend: `GET <base>/key` (`data.usage`, USD) is read at the start (baseline), at each session's
-first turn and at least every `key_interval_s` while turns start. When spend since the baseline,
-or the sum of the costs the responses reported (whichever is larger), reaches `stop_usd`, no
-new turn starts (in-flight ones finish and are kept) and the arm is marked stopped. If the key
-endpoint cannot be read the run stops too: it never continues blind.
+Concurrency (ruling R17): the arms run at the same time on the same schedule, sharing ONE
+`Budget` (one baseline, one sum of reported costs, one stop flag), so a budget stop truncates
+every arm at the same point. See `run_arms`; `run_openrouter` runs a single arm.
+
+Spend: `GET <base>/key` (`data.usage`, USD) is read once at the start (baseline) and then by a
+background task every `key_interval_s` (at most 10 s), plus at once whenever a response arrives
+without `usage.cost`. `Budget.gate` never waits on the network: it decides from the latest
+reading and the sum of reported costs. When spend since the baseline, or that sum (whichever
+is larger), reaches `stop_usd`, no new turn starts (in-flight ones finish and are kept), pending
+sleeps are woken and the sessions end. If the key endpoint cannot be read the run stops too:
+it never continues blind. A failed closing read is recorded as `spend_after_error` only.
 
 The API key is only ever the Authorization header of the client; errors are recorded by
 exception type name only.
@@ -52,7 +58,7 @@ PART = "part3"
 DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_STOP_USD = 45.0
 MAX_STOP_USD = 50.0
-KEY_INTERVAL_S = 30.0
+KEY_INTERVAL_S = 10.0
 ARMS = ("RR-P", "KC-P", "OR", "OR-K")
 Arm = Literal["RR-P", "KC-P", "OR", "OR-K"]
 HEAD_ROLES = ("system", "developer")
@@ -63,13 +69,16 @@ class KeyReadError(RuntimeError):
 
 
 def salt(body: dict, nonce: str) -> dict:
-    """A copy of `body` whose first system message text starts with `[arm <nonce>] `."""
+    """A copy of `body` with `[arm <nonce>] ` at the very start of the prompt.
+
+    If the first message is a system message its text gets the prefix; otherwise a new system
+    message carrying it is inserted at index 0 (a later system message is never salted).
+    """
     out = copy.deepcopy(body)
     prefix = f"[arm {nonce}] "
     msgs = out.setdefault("messages", [])
-    for m in msgs:
-        if m.get("role") != "system":
-            continue
+    if msgs and msgs[0].get("role") == "system":
+        m = msgs[0]
         c = m.get("content")
         if isinstance(c, str):
             m["content"] = prefix + c
@@ -155,25 +164,26 @@ async def fetch_usage(client: httpx.AsyncClient, base_url: str) -> float:
 
 
 class Budget:
-    """Spend since the baseline, with the stop rule."""
+    """Spend since the baseline, with the stop rule, shared by every arm of a run."""
 
     def __init__(
         self,
         client: httpx.AsyncClient,
         base_url: str,
         stop_usd: float,
-        interval_s: float,
-        clock: Callable[[], float] = time.monotonic,
+        interval_s: float = KEY_INTERVAL_S,
     ):
         self.client, self.base_url = client, base_url
-        self.stop_usd, self.interval_s, self.clock = stop_usd, interval_s, clock
+        self.stop_usd = stop_usd
+        self.interval_s = min(interval_s, KEY_INTERVAL_S)
         self.baseline: float | None = None
         self.last_usage: float | None = None
         self.reported = 0.0  # sum of costs the responses reported
         self.stopped = False
         self.reason: str | None = None
-        self._last = float("-inf")
-        self._lock = asyncio.Lock()
+        self.stop_event = asyncio.Event()  # set on stop: wakes the scheduler's sleeps
+        self._poke = asyncio.Event()
+        self._task: asyncio.Task | None = None
 
     def spend(self) -> float:
         key = 0.0 if self.last_usage is None else self.last_usage - (self.baseline or 0.0)
@@ -182,27 +192,41 @@ class Budget:
     def _stop(self, reason: str) -> None:
         if not self.stopped:
             self.stopped, self.reason = True, reason
+            self.stop_event.set()
 
     def _judge(self) -> None:
-        if self.spend() >= self.stop_usd:
+        if self.baseline is not None and self.spend() >= self.stop_usd:
             self._stop("budget")
 
     async def _refresh(self) -> None:
         try:
             self.last_usage = await fetch_usage(self.client, self.base_url)
         except KeyReadError:
-            self._stop("key_error")
+            self._stop("key_error")  # fail safe: never continue blind
             return
-        self._last = self.clock()
-        if self.baseline is not None:
-            self._judge()
+        self._judge()
 
     async def start(self, baseline: float | None) -> None:
-        """Read the key; the baseline is `baseline` if given, else this first reading."""
+        """Read the key (awaited: nothing is sent before it); baseline is `baseline` if given."""
         await self._refresh()
         if self.last_usage is not None:
             self.baseline = self.last_usage if baseline is None else baseline
             self._judge()
+        if not self.stopped:
+            self._task = asyncio.create_task(self._loop())
+
+    async def _loop(self) -> None:
+        while not self.stopped:
+            try:
+                await asyncio.wait_for(self._poke.wait(), self.interval_s)
+            except TimeoutError:
+                pass
+            self._poke.clear()
+            await self._refresh()
+
+    def poke(self) -> None:
+        """Ask the background task for a reading now."""
+        self._poke.set()
 
     def add_cost(self, cost: float | None) -> None:
         if cost:
@@ -210,12 +234,15 @@ class Budget:
             self._judge()
 
     async def gate(self, sess: Session, k: int) -> bool:
-        if self.stopped:
-            return False
-        async with self._lock:
-            if not self.stopped and (k == 0 or self.clock() - self._last >= self.interval_s):
-                await self._refresh()
+        """May this turn start? Decided from what is known; never waits on the network."""
+        self._judge()
         return not self.stopped
+
+    async def close(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
+            self._task = None
 
 
 class _Pass:
@@ -266,40 +293,43 @@ def _fill_predicted(records: list[Record], infos: dict[tuple[str, int], TurnInfo
         nodes.update((info.head, n) for n in info.nodes)
 
 
-async def run_openrouter(
-    arm: Arm,
-    sessions_at: list[tuple[float, Session]],
-    cfg: dict,
-    *,
-    api_key: str,
-    stop_usd: float = DEFAULT_STOP_USD,
-    base_url: str = DEFAULT_BASE_URL,
-    timeout_s: float = DEFAULT_TIMEOUT_S,
-    key_interval_s: float = KEY_INTERVAL_S,
-    baseline: float | None = None,
-    nonce: str | None = None,
-    meta: dict | None = None,
-    count_tokens: Callable[[dict], int] | None = None,
-    gaps: list[list[float]] | None = None,
-) -> list[Record]:
-    """One arm over the providers; every record is kept, including failures.
+def _new_client(api_key: str) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        trust_env=False,  # env proxies must not reroute benchmark traffic
+        headers={"Authorization": f"Bearer {api_key}"},
+        timeout=httpx.Timeout(None, connect=30.0),
+        limits=httpx.Limits(max_connections=None, max_keepalive_connections=64),
+    )
 
-    `meta` (a dict you pass in) is filled with the setting: providers, model, nonce,
-    stopped_by_budget, stop_reason, spend_before, spend_after, provider_mismatches.
-    `baseline` is the key usage the budget counts from; pass the same value to every arm to
-    make `stop_usd` cover the whole run (default: the usage read at this arm's start).
-    """
+
+def _check(arm: str, stop_usd: float, cfg: dict) -> tuple[str, list[str]]:
     if arm not in ARMS:
         raise ValueError(f"unknown arm {arm!r}")
     if not 0 < stop_usd <= MAX_STOP_USD:
         raise ValueError(f"stop_usd must be in (0, {MAX_STOP_USD}]")
     model = cfg["part3"]["model"]
-    providers = list(cfg["part3"]["providers"])
+    providers = list(cfg["part3"]["providers"] or [])
     if not model or not providers:
         raise ValueError("cfg part3.model and part3.providers must be set")
-    meta = meta if meta is not None else {}
+    return model, providers
+
+
+async def _run_arm(
+    arm: str,
+    sessions_at: list[tuple[float, Session]],
+    cfg: dict,
+    *,
+    client: httpx.AsyncClient,
+    budget: Budget,
+    base_url: str,
+    timeout_s: float,
+    nonce: str | None,
+    meta: dict,
+    count_tokens: Callable[[dict], int] | None,
+    gaps: list[list[float]] | None,
+) -> list[Record]:
+    model, providers = _check(arm, budget.stop_usd, cfg)
     nonce = nonce or secrets.token_hex(8)
-    base_url = base_url.rstrip("/")
     pinned = arm in ("RR-P", "KC-P")
     key = kvsig.TEST_KEY
     if gaps is None:
@@ -309,106 +339,192 @@ async def run_openrouter(
     salted = _salted(sessions_at, nonce)
     infos: dict[tuple[str, int], TurnInfo | None] = {}
     by_body: dict[int, TurnInfo | None] = {}
-    for _, s in salted:
-        for t in s.turns:
-            info = turn_info(t.body, key)
-            infos[(s.id, t.index)] = by_body[id(t.body)] = info
+    for _, sess in salted:
+        for t in sess.turns:
+            infos[(sess.id, t.index)] = by_body[id(t.body)] = turn_info(t.body, key)
 
     if pinned:
-        policy = make(
-            "RR" if arm == "RR-P" else "KC",
-            len(providers),
-            guard=cfg["committed"]["guard"],
-            key=key,
-        )
         n_replicas = len(providers)
+        policy = make(
+            "RR" if arm == "RR-P" else "KC", n_replicas, guard=cfg["committed"]["guard"], key=key
+        )
     else:
         policy, n_replicas = _Pass(), 1
     policy.name = arm
-
     meta.update(
         arm=arm,
         providers=providers,
         model=model,
         nonce=nonce,
-        stop_usd=stop_usd,
-        stopped_by_budget=False,
-        stop_reason=None,
-        spend_before=None,
-        spend_after=None,
+        stop_usd=budget.stop_usd,
         provider_mismatches=0,
     )
-    client = httpx.AsyncClient(
-        trust_env=False,  # env proxies must not reroute benchmark traffic
-        headers={"Authorization": f"Bearer {api_key}"},
-        timeout=httpx.Timeout(None, connect=30.0),
-        limits=httpx.Limits(max_connections=None, max_keepalive_connections=64),
+    if budget.stopped:
+        return []
+    policy.reset()
+
+    async def send(body: dict, replica: int) -> Outcome:
+        payload = {
+            **body,
+            "model": model,
+            "max_tokens": 1,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+            "usage": {"include": True},
+            "temperature": 0,
+        }
+        if pinned:
+            payload["provider"] = {"order": [providers[replica]], "allow_fallbacks": False}
+        elif arm == "OR-K":
+            info = by_body.get(id(body))
+            if info is None or info.conv is None:
+                return Outcome(error="no_conv", replica=-1)
+            payload["session_id"] = info.conv
+        try:
+            async with asyncio.timeout(timeout_s):
+                out = await _stream_request(
+                    client, f"{base_url}/chat/completions", payload, time.monotonic
+                )
+        except Exception as exc:  # noqa: BLE001 - a failed request is a record
+            out = Outcome(error=type(exc).__name__)
+        delivered = out.error is None
+        seen = provider_index(out.provider, providers)
+        if pinned:
+            out.replica = replica
+            # a pinned response without a `provider` field is accepted unchecked
+            if delivered and out.provider and seen != replica:
+                out.error = "provider_mismatch"
+                meta["provider_mismatches"] += 1
+        else:
+            out.replica = seen
+        if out.cost_usd is None:
+            if delivered or out.error == "no_output":
+                budget.poke()  # a response without usage.cost: do not wait for the next tick
+        else:
+            budget.add_cost(out.cost_usd)
+        return out
+
+    records = await drive_sessions(
+        salted,
+        gaps,
+        policy,
+        n_replicas,
+        send,
+        count_tokens=count_tokens or (lambda b: _chars(b) // 4),
+        max_prompt_tokens=cfg["max_prompt_tokens"],
+        part=PART,
+        gate=budget.gate,
+        stop=budget.stop_event,
     )
+    _fill_predicted(records, infos)
+    return records
+
+
+async def _finish(client: httpx.AsyncClient, budget: Budget, base_url: str, metas: list[dict]):
+    """Closing key read and the shared budget facts, written into every arm's meta."""
+    after, error = None, False
+    try:
+        after = await fetch_usage(client, base_url)
+    except KeyReadError:
+        error = True  # recorded only; it says nothing about whether the budget was hit
+    for m in metas:
+        m.update(
+            stopped_by_budget=budget.stopped,
+            stop_reason=budget.reason,
+            spend_before=budget.baseline,
+            spend_after=after,
+            spend_after_error=error,
+            reported_cost_usd=budget.reported,
+        )
+
+
+async def run_arms(
+    arms: list[str],
+    sessions_at: list[tuple[float, Session]],
+    cfg: dict,
+    *,
+    api_key: str,
+    stop_usd: float = DEFAULT_STOP_USD,
+    base_url: str = DEFAULT_BASE_URL,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    key_interval_s: float = KEY_INTERVAL_S,
+    baseline: float | None = None,
+    nonces: dict[str, str] | None = None,
+    count_tokens: Callable[[dict], int] | None = None,
+    gaps: list[list[float]] | None = None,
+) -> dict[str, tuple[list[Record], dict]]:
+    """The arms CONCURRENTLY on the same schedule, one nonce each, one shared `Budget`.
+
+    Returns `{arm: (records, meta)}`; every arm keeps all its records. A stop (budget, or an
+    unreadable key) ends every arm at the same point. Never raises for an unreadable key.
+    """
+    for arm in arms:
+        _check(arm, stop_usd, cfg)
+    base_url = base_url.rstrip("/")
+    metas: dict[str, dict] = {a: {} for a in arms}
+    client = _new_client(api_key)
     budget = Budget(client, base_url, stop_usd, key_interval_s)
     try:
         await budget.start(baseline)
-        meta["spend_before"] = budget.baseline
-        records: list[Record] = []
-        if not budget.stopped:
-            policy.reset()
-
-            async def send(body: dict, replica: int) -> Outcome:
-                payload = {
-                    **body,
-                    "model": model,
-                    "max_tokens": 1,
-                    "stream": True,
-                    "stream_options": {"include_usage": True},
-                    "usage": {"include": True},
-                    "temperature": 0,
-                }
-                if pinned:
-                    payload["provider"] = {"order": [providers[replica]], "allow_fallbacks": False}
-                elif arm == "OR-K":
-                    info = by_body.get(id(body))
-                    if info is None or info.conv is None:
-                        return Outcome(error="no_conv", replica=-1)
-                    payload["session_id"] = info.conv
-                try:
-                    async with asyncio.timeout(timeout_s):
-                        out = await _stream_request(
-                            client, f"{base_url}/chat/completions", payload, time.monotonic
-                        )
-                except Exception as exc:  # noqa: BLE001 - a failed request is a record
-                    out = Outcome(error=type(exc).__name__)
-                seen = provider_index(out.provider, providers)
-                if pinned:
-                    out.replica = replica
-                    if out.error is None and out.provider and seen != replica:
-                        out.error = "provider_mismatch"
-                        meta["provider_mismatches"] += 1
-                else:
-                    out.replica = seen
-                budget.add_cost(out.cost_usd)
-                return out
-
-            records = await drive_sessions(
-                salted,
-                gaps,
-                policy,
-                n_replicas,
-                send,
-                count_tokens=count_tokens or (lambda b: _chars(b) // 4),
-                max_prompt_tokens=cfg["max_prompt_tokens"],
-                part=PART,
-                gate=budget.gate,
+        if gaps is None:
+            gaps = draw_gaps(
+                sessions_at, gap_sampler(cfg["gap"]["mu"], cfg["gap"]["sigma"], cfg["seed"])
             )
-            _fill_predicted(records, infos)
-        try:
-            budget.last_usage = await fetch_usage(client, base_url)
-            meta["spend_after"] = budget.last_usage
-        except KeyReadError:
-            budget._stop("key_error")
-        meta["stopped_by_budget"] = budget.stopped
-        meta["stop_reason"] = budget.reason
-        return records
+        results = await asyncio.gather(
+            *(
+                _run_arm(
+                    arm,
+                    sessions_at,
+                    cfg,
+                    client=client,
+                    budget=budget,
+                    base_url=base_url,
+                    timeout_s=timeout_s,
+                    nonce=(nonces or {}).get(arm),
+                    meta=metas[arm],
+                    count_tokens=count_tokens,
+                    gaps=gaps,
+                )
+                for arm in arms
+            )
+        )
+        await budget.close()
+        await _finish(client, budget, base_url, list(metas.values()))
+        return {arm: (recs, metas[arm]) for arm, recs in zip(arms, results, strict=True)}
     finally:
+        await budget.close()
         await client.aclose()
+
+
+async def run_openrouter(
+    arm: Arm,
+    sessions_at: list[tuple[float, Session]],
+    cfg: dict,
+    *,
+    api_key: str,
+    stop_usd: float = DEFAULT_STOP_USD,
+    nonce: str | None = None,
+    meta: dict | None = None,
+    **kw: Any,
+) -> list[Record]:
+    """One arm (see `run_arms`, which is how a real run is made); `meta` is filled in.
+
+    meta: arm, providers, model, nonce, stop_usd, stopped_by_budget, stop_reason, spend_before,
+    spend_after, spend_after_error, provider_mismatches, reported_cost_usd.
+    """
+    out = await run_arms(
+        [arm],
+        sessions_at,
+        cfg,
+        api_key=api_key,
+        stop_usd=stop_usd,
+        nonces=None if nonce is None else {arm: nonce},
+        **kw,
+    )
+    records, m = out[arm]
+    if meta is not None:
+        meta.update(m)
+    return records
 
 
 def dry_run_estimate(

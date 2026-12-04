@@ -43,6 +43,13 @@ def _summarize_one(rs: list[Record], n_replicas: int | None) -> dict:
         "route_us_p50": _p([r.route_us for r in rs], 50),
         "cost_usd": float(sum(costs)) if costs else None,
         "cost_requests": sum(r.error is None and r.cost_usd is not None for r in rs),
+        # (session, turn, cost) of every successful costed request: part 3 compares arms on
+        # the pairs that succeeded in both
+        "cost_pairs": [
+            [r.session, r.turn, r.cost_usd]
+            for r in rs
+            if r.error is None and r.cost_usd is not None
+        ],
         "prediction_agreement": lo / hi if hi else None,
         "error": sum(r.error is not None for r in rs),
     }
@@ -122,26 +129,36 @@ def _part2(part2: dict | None, share_points: float, ttft_drop: float) -> dict:
 
 
 def _part3(part3: dict | None, cost_drop: float) -> dict:
-    if not _usable(part3, ("RR-P", "KC-P"), ("cost_usd", "cost_requests")):
+    """KC-P vs RR-P cost over the (session, turn) pairs that succeeded in BOTH arms.
+
+    An arm with more failures would otherwise total less; only the shared pairs are compared.
+    "not comparable" only when no pair is shared.
+    """
+    if not _usable(part3, ("RR-P", "KC-P"), ("cost_usd", "cost_requests", "cost_pairs")):
         return _not_run()
     rr, kc = part3["RR-P"], part3["KC-P"]
-    if rr["cost_requests"] != kc["cost_requests"]:
-        # a arm with more failures would total less; refuse to compare unequal work
-        return {
-            "status": "not comparable",
-            "passed": False,
-            "rr_p_ok_requests": rr["cost_requests"],
-            "kc_p_ok_requests": kc["cost_requests"],
-            "rr_p_errors": rr.get("error"),
-            "kc_p_errors": kc.get("error"),
-        }
-    passed = round(kc["cost_usd"], PLACES) <= round((1 - cost_drop) * rr["cost_usd"], PLACES)
+    rr_cost = {(s, t): c for s, t, c in rr["cost_pairs"]}
+    kc_cost = {(s, t): c for s, t, c in kc["cost_pairs"]}
+    shared = rr_cost.keys() & kc_cost.keys()
+    info = {
+        "pairs_used": len(shared),
+        "rr_p_pairs_dropped": len(rr_cost) - len(shared),
+        "kc_p_pairs_dropped": len(kc_cost) - len(shared),
+        "rr_p_errors": rr.get("error"),
+        "kc_p_errors": kc.get("error"),
+    }
+    if not shared:
+        return {"status": "not comparable", "passed": False, **info}
+    rr_total = sum(rr_cost[k] for k in shared)
+    kc_total = sum(kc_cost[k] for k in shared)
+    passed = round(kc_total, PLACES) <= round((1 - cost_drop) * rr_total, PLACES)
     return {
         "status": "pass" if passed else "fail",
         "passed": passed,
-        "kc_p_cost_usd": kc["cost_usd"],
-        "rr_p_cost_usd": rr["cost_usd"],
-        "cost_ratio": kc["cost_usd"] / rr["cost_usd"] if rr["cost_usd"] else None,
+        "kc_p_cost_usd": kc_total,
+        "rr_p_cost_usd": rr_total,
+        "cost_ratio": kc_total / rr_total if rr_total else None,
+        **info,
     }
 
 
