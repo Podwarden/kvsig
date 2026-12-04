@@ -3,7 +3,9 @@
 Status: **proposed**, open for comment. Implemented in the Python reference
 package (`Ids.tool_ids`, `loose_tool_ids`, `sys_parts`, `loose_sys_parts`) and
 pinned by `vectors/v1-components` (23 vectors, re-derived independently by
-`vectors/tools/xcheck.py`). Not yet in the Rust core or `@kvsig/core`.
+`vectors/tools/xcheck.py`). `@kvsig/core` returns them too and passes the same
+vectors (about 1 ms more per `ids()` call on a 25-tool, 25 KB system prompt,
+because it has no id cache). Not yet in the Rust core.
 
 Measured cost (Python, a head of 3 system blocks of about 25 KB and 25 tools of
 about 1.5 KB): 0.30 ms per new head, against 3.0 ms for the whole cold

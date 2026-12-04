@@ -92,7 +92,7 @@ console.assert(i.conv === v.expect.keys["0"].conv); // "00fdd9bdfb7d14a82cb5d7d4
 | Function | Does |
 |---|---|
 | `canonicalize(body, dialect, { maxBytes })` | The canonical form of a request, or `null` (no ids). |
-| `ids(canon, key, { scope, profile })` | Every id: `head`, `sys`, `tools`, `msgs`, `nodes`, their loose forms, and `conv`. |
+| `ids(canon, key, { scope, profile })` | Every id: `head`, `sys`, `tools`, `msgs`, `nodes`, their loose forms, and `conv`; plus the component ids of decision 0006, `tool_ids` (one per tool) and `sys_parts` (one per system block), and their loose forms. Component ids are for diagnostics, not prefix-cache keys. |
 | `canonicalizeReply(message, dialect)` | A response's assistant message alone, for reply linkage. |
 | `messageId(message, key, { scope, profile })` | One message id: exact, or loose with `profile`. |
 | `scopeFrom({ cacheSalt, tenant })` | Scope bytes that separate tenants. |

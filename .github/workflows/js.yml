@@ -40,6 +40,9 @@ jobs:
       - name: Conformance runner against the build (all 232 vectors, Level 3)
         working-directory: .
         run: python conformance/run.py -v -- node conformance/adapters/ts_adapter.mjs
+      - name: Conformance runner, components extension (decision 0006)
+        working-directory: .
+        run: python conformance/run.py -v --vectors vectors/v1-components -- node conformance/adapters/ts_adapter.mjs
 
   package:
     name: npm pack carries exactly the whitelisted files and loads as ESM and CJS

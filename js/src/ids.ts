@@ -123,6 +123,20 @@ export interface Ids {
   readonly loose_nodes: readonly string[];
   /** The conversation id, or null when there is none (or the request is stateful). */
   readonly conv: string | null;
+  /**
+   * Component ids (decision 0006): one per tool, in the order of `tools`. For
+   * identity and diagnostics only, never prefix-cache keys: a component's KV
+   * state depends on everything before it.
+   */
+  readonly tool_ids: readonly string[];
+  readonly loose_tool_ids: readonly string[];
+  /** One list per head message, one id per part (one per Anthropic `system` block). */
+  readonly sys_parts: readonly (readonly string[])[];
+  /**
+   * Follows the loose form, which drops parts that loosen to nothing, so it is
+   * not aligned with `sys_parts` by index: compare as sets.
+   */
+  readonly loose_sys_parts: readonly (readonly string[])[];
   readonly epoch: number;
   /** The loose profile the loose ids were computed under. */
   readonly profile: string;
@@ -159,6 +173,22 @@ function family(
   return { head, sys, tools, msgs, nodes, msgH };
 }
 
+/** Component ids of one form (decision 0006): per tool, and per part of each head message. */
+function components(
+  key: Key,
+  scope: Uint8Array,
+  prefix: string,
+  c: Canon,
+): { tools: string[]; parts: string[][] } {
+  const toolH = hasher(key, prefix + "tool", scope);
+  const partH = hasher(key, prefix + "part", scope);
+  return {
+    tools: c.tools.map((t) => toHex(toolH(encode(asCbor({ tool: t }))))),
+    // the head message reduced to one part: role and name kept
+    parts: c.head.map((m) => m.parts.map((p) => toHex(partH(encode(asCbor({ ...m, parts: [p] })))))),
+  };
+}
+
 /** Every id of `canon` under `key`. */
 export function ids(canon: Canon, key: Key, opts: IdsOptions = {}): Ids {
   const scope = opts.scope ?? new Uint8Array(0);
@@ -167,6 +197,8 @@ export function ids(canon: Canon, key: Key, opts: IdsOptions = {}): Ids {
   const lc = looseCanon(canon, profile);
   const lp = `${profile.version}:`;
   const lf = family(key, scope, lp, lc);
+  const xc = components(key, scope, "", canon);
+  const lcomp = components(key, scope, lp, lc);
   let conv: string | null = null;
   if (!canon.stateful) {
     const a = lc.messages.findIndex((m) => m.parts.length > 0);
@@ -186,6 +218,10 @@ export function ids(canon: Canon, key: Key, opts: IdsOptions = {}): Ids {
     loose_msgs: lf.msgs.map(toHex),
     loose_nodes: lf.nodes.map(toHex),
     conv,
+    tool_ids: xc.tools,
+    loose_tool_ids: lcomp.tools,
+    sys_parts: xc.parts,
+    loose_sys_parts: lcomp.parts,
     epoch: key.epoch,
     profile: profile.version,
   };
