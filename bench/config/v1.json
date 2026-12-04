@@ -1,0 +1,57 @@
+{
+  "dataset": {
+    "name": "nebius-openhands",
+    "repo": "nebius/SWE-rebench-openhands-trajectories",
+    "revision": "35455389ab51bf5e2306bfd436ef72d0f98bf882",
+    "split": "train",
+    "limit": 5000
+  },
+  "tokenizer": {
+    "id": "Qwen/Qwen3-8B",
+    "revision": "b968826d9c46dd6066d109eabc6255188de91218"
+  },
+  "selection": {
+    "order": "longest_first",
+    "min_last_prompt_tokens": 20000,
+    "keep": 200
+  },
+  "long_sessions": "truncate",
+  "max_prompt_tokens": 60000,
+  "rate_per_s": {"low": 0.03, "high": 0.1},
+  "gap": {"mu": 1.9777, "sigma": 0.7038},
+  "seed": 20261204,
+  "guard": 2.0,
+  "guard_sweep": [1.5, 2.0, 3.0],
+  "sim": {
+    "replicas": [2, 4, 8],
+    "cache_tokens": {"small": 30000, "medium": 120000, "large": 480000},
+    "max_seqs": 8
+  },
+  "fixed_output_tokens": 16,
+  "committed": {
+    "replicas": 4,
+    "cache": "medium",
+    "rate": "high",
+    "output": "fixed",
+    "guard": 2.0
+  },
+  "service": {"a": null, "b": null, "c": null},
+  "part2": {
+    "candidates": [
+      {"model": "Qwen/Qwen3-8B-AWQ", "revision": "4da05a8edb55c6046cce958586c33b61da07bb79"},
+      {"model": "Qwen/Qwen3-14B-AWQ", "revision": "31c69efc29464b6bb0aee1398b5a7b50a99340c3"}
+    ],
+    "vllm_version": "v0.32.0",
+    "flags": [
+      "--enable-prefix-caching",
+      "--kv-cache-dtype fp8",
+      "--max-model-len 65536",
+      "--enable-prompt-tokens-details",
+      "--gpu-memory-utilization 0.92",
+      "--max-num-seqs 8"
+    ],
+    "model": null
+  },
+  "part3": {"model": null, "providers": null},
+  "bar": {"share_points": 0.15, "ttft_drop": 0.20, "cost_drop": 0.20}
+}

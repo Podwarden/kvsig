@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Literal
 
 import numpy as np
@@ -36,6 +37,17 @@ def _clean_message(msg: dict) -> dict:
     if msg.get("role") == "assistant" and "content" not in out:
         out["content"] = None
     return out
+
+
+def malformed(traj: dict) -> bool:
+    """True if a row cannot become a workload: a message without `role`, or no assistant reply
+    after position 0 (there would be no request to send)."""
+    msgs = traj.get("trajectory")
+    if not isinstance(msgs, list) or "instance_id" not in traj:
+        return True
+    if any(not isinstance(m, dict) or not m.get("role") for m in msgs):
+        return True
+    return not any(m["role"] == "assistant" for m in msgs[1:])
 
 
 def trajectory_to_session(traj: dict, *, session_id: str, scaffold: str) -> Session:
@@ -121,3 +133,25 @@ def gap_sampler(mu: float, sigma: float, seed: int) -> Callable[[], float]:
     """Lognormal tool gap in seconds (mu, sigma are the parameters of the underlying normal)."""
     rng = np.random.default_rng(seed)
     return lambda: float(rng.lognormal(mu, sigma))
+
+
+def write_workload(path: Path, sessions: list[Session]) -> None:
+    """One session per line; turn bodies and `output_tokens` included."""
+    with path.open("w") as f:
+        for s in sessions:
+            row = {
+                "id": s.id,
+                "task": s.task,
+                "scaffold": s.scaffold,
+                "turns": [asdict(t) for t in s.turns],
+            }
+            f.write(json.dumps(row) + "\n")
+
+
+def read_workload(path: Path) -> list[Session]:
+    out = []
+    for line in path.read_text().splitlines():
+        row = json.loads(line)
+        turns = tuple(Turn(**t) for t in row["turns"])
+        out.append(Session(row["id"], row["task"], row["scaffold"], turns))
+    return out

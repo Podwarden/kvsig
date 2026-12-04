@@ -1,0 +1,125 @@
+import json
+from pathlib import Path
+
+import pytest
+from kvbench import cli
+from kvbench.tokens import Tokenizer
+from kvbench.workload import read_workload
+from tokenizers import Tokenizer as HFTokenizer
+from tokenizers import models, pre_tokenizers, trainers
+
+CONFIG = Path(__file__).parent.parent / "config" / "v1.json"
+TEMPLATE = (
+    "{%- for m in messages -%}<|{{ m.role }}|> {{ m.content or '' }}\n{%- endfor -%}"
+    "{%- if add_generation_prompt %}<|assistant|>{% endif -%}"
+)
+
+
+@pytest.fixture(scope="module")
+def tok(tmp_path_factory):
+    words = " ".join(f"w{i}" for i in range(2000)) + " " + TEMPLATE
+    hf = HFTokenizer(models.WordLevel(unk_token="[UNK]"))
+    hf.pre_tokenizer = pre_tokenizers.Whitespace()
+    hf.train_from_iterator([words], trainers.WordLevelTrainer(special_tokens=["[UNK]"]))
+    path = tmp_path_factory.mktemp("tok") / "tokenizer.json"
+    hf.save(str(path))
+    return Tokenizer.from_files(path, TEMPLATE)
+
+
+def row(i, task=None, n_turns=3, words=40, base=0):
+    msgs = [{"role": "system", "content": "w1"}]
+    for k in range(n_turns):
+        msgs.append({"role": "user", "content": " ".join(f"w{base + j}" for j in range(words))})
+        msgs.append({"role": "assistant", "content": f"w{k}"})
+    return {"trajectory_id": f"t{i}", "instance_id": task or f"task{i}", "trajectory": msgs}
+
+
+CFG = {
+    "selection": {"order": "longest_first", "min_last_prompt_tokens": 100, "keep": 2},
+    "max_prompt_tokens": 400,
+    "long_sessions": "truncate",
+}
+
+
+def test_config_v1_values():
+    cfg = cli.load_config(CONFIG)
+    assert cfg["guard"] == 2.0 and cfg["guard_sweep"] == [1.5, 2.0, 3.0]
+    assert cfg["gap"] == {"mu": 1.9777, "sigma": 0.7038}
+    assert cfg["dataset"]["revision"] == "35455389ab51bf5e2306bfd436ef72d0f98bf882"
+    assert cfg["tokenizer"]["revision"] == "b968826d9c46dd6066d109eabc6255188de91218"
+    assert cfg["bar"] == {"share_points": 0.15, "ttft_drop": 0.2, "cost_drop": 0.2}
+    assert cfg["part2"]["model"] is None and cfg["part3"]["model"] is None
+    assert cfg["part3"]["providers"] is None
+    assert cfg["committed"]["replicas"] == 4
+
+
+def test_select_counts_skips_malformed_and_dedupes(tok):
+    rows = [
+        row(1, words=40),
+        {"trajectory_id": "bad", "instance_id": "b", "trajectory": [{"content": "x"}]},
+        row(2, task="task1", words=60),  # duplicate task
+        row(3, words=60),
+        row(4, words=5),  # too short
+        row(5, words=45),
+    ]
+    kept, counts = cli.select_sessions(rows, tok, CFG)
+    assert counts["scanned"] == 6 and counts["malformed"] == 1 and counts["deduped"] == 1
+    assert counts["kept"] == len(kept) == 2
+    assert [s.id for s in kept] == ["t3", "t5"]  # longest first, capped at keep
+    assert all(t.output_tokens > 0 for s in kept for t in s.turns)
+
+
+def test_select_too_short_and_truncated(tok):
+    cfg = {**CFG, "selection": {**CFG["selection"], "keep": 10}, "max_prompt_tokens": 150}
+    _, counts = cli.select_sessions([row(1, words=60), row(2, words=3)], tok, cfg)
+    assert counts["too_short"] >= 1
+    assert counts["truncated"] >= 1
+
+
+def test_sweep_cells():
+    cfg = cli.load_config(CONFIG)
+    assert list(cli.sweep_cells(cfg, True)) == [cfg["committed"]]
+    assert len(list(cli.sweep_cells(cfg, False))) == 3 * 3 * 2 * 2 * 3
+
+
+def test_sim_and_report_roundtrip(tok, tmp_path, monkeypatch, capsys):
+    cfg = cli.load_config(CONFIG)
+    sessions, _ = cli.select_sessions(
+        [row(i, words=60, base=100 * i) for i in range(4)],
+        tok,
+        {**CFG, "selection": {**CFG["selection"], "keep": 4}},
+    )
+    cfg["sim"]["cache_tokens"]["medium"] = 4000
+    cfg_path = tmp_path / "v1.json"
+    cfg_path.write_text(json.dumps(cfg))
+    work = tmp_path / "res" / "v1"
+    work.mkdir(parents=True)
+    from kvbench.workload import write_workload
+
+    write_workload(work / "workload.jsonl", sessions)
+    monkeypatch.setattr(cli, "Tokenizer", lambda *_: tok)
+    base = ["--config", str(cfg_path), "--results-dir", str(tmp_path / "res")]
+
+    assert cli.main(["sim", *base, "--only-committed"]) == 2  # service is null
+    assert (
+        cli.main(["sim", *base, "--only-committed", "--service-provisional", "0.05,0.0002,0.02"])
+        == 0
+    )
+    out = tmp_path / "res" / "v1" / "provisional" / "part1"
+    assert [p.name for p in out.glob("*.jsonl")] == [cli.cell_name(cfg["committed"]) + ".jsonl"]
+    assert not (tmp_path / "res" / "v1" / "part1").exists()
+
+    assert cli.main(["report", *base, "--provisional"]) == 0
+    text = capsys.readouterr().out
+    assert "met: False" in text and "part2: " in text and "not run" in text
+    report = json.loads((tmp_path / "res" / "v1" / "provisional" / "report.json").read_text())
+    assert set(report["part1"][cli.cell_name(cfg["committed"])]) == set(cli.POLICIES)
+    assert read_workload(work / "workload.jsonl")
+
+
+def test_registry_adds_subcommand_in_one_call():
+    cli.register("noop", lambda a: 7, None, "test")
+    try:
+        assert cli.main(["noop"]) == 7
+    finally:
+        del cli.COMMANDS["noop"]

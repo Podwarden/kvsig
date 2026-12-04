@@ -25,6 +25,8 @@ def load(name: str, split: str, limit: int, cache_dir: Path) -> Iterator[dict]:
         raise ValueError(f"unknown dataset {name!r}; known: {sorted(DATASETS)}")
     if split != "train":
         raise ValueError("the dataset has one split, 'train'")
+    if limit <= 0:
+        return
     repo_id, revision, filename = DATASETS[name]
     path = hf_hub_download(
         repo_id=repo_id,

@@ -158,3 +158,31 @@ def test_turn_output_is_assistant_message(traj, session):
         if k < len(session.turns) - 1:
             nxt = session.turns[k + 1].body["messages"]
             assert turn.output == nxt[len(turn.body["messages"])]
+
+
+def test_malformed_detection(traj):
+    from kvbench.workload import malformed
+
+    assert not malformed(traj)
+    no_role = {**traj, "trajectory": [{"content": "x"}, *traj["trajectory"]]}
+    assert malformed(no_role)
+    only_first = {**traj, "trajectory": [{"role": "assistant", "content": "a"}]}
+    assert malformed(only_first)
+    assert malformed({**traj, "trajectory": []})
+    assert malformed({"instance_id": "x"})
+
+
+def test_workload_roundtrip(tmp_path, session):
+    from kvbench.workload import read_workload, write_workload
+
+    p = tmp_path / "w.jsonl"
+    write_workload(p, [session])
+    assert read_workload(p) == [session]
+
+
+def test_load_zero_limit_does_not_download(tmp_path, monkeypatch):
+    def boom(**_):
+        raise AssertionError("downloaded")
+
+    monkeypatch.setattr(datasets, "hf_hub_download", boom)
+    assert list(datasets.load("nebius-openhands", "train", 0, tmp_path)) == []

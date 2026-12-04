@@ -15,6 +15,9 @@ dependencies = [
 [dependency-groups]
 dev = ["pytest"]
 
+[project.scripts]
+kvbench = "kvbench.cli:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
