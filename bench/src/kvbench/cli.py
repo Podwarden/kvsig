@@ -112,7 +112,24 @@ def select_sessions(
             continue
         kept.append(fill_output_tokens(ruled[0], tok))
     counts["kept"] = len(kept)
+    counts["conv_collisions"] = conv_collisions(kept)
     return kept, counts
+
+
+def conv_collisions(sessions: list[Session]) -> int:
+    """Sessions whose first turn has the same kvsig `conv` (benchmark key) as another's.
+
+    KC routes such sessions as one conversation; the count is published with the workload.
+    """
+    convs: Counter[str] = Counter()
+    for s in sessions:
+        if not s.turns:
+            continue
+        canon = kvsig.canonicalize(s.turns[0].body, "openai.chat")
+        conv = None if canon is None else kvsig.ids(canon, kvsig.TEST_KEY).conv
+        if conv is not None:
+            convs[conv] += 1
+    return sum(n for n in convs.values() if n > 1)
 
 
 def cmd_build_workload(args: argparse.Namespace) -> int:
@@ -222,10 +239,16 @@ def _run_and_write(
 _WORKER: dict = {}
 
 
-def _worker_init(table_path, sessions, cfg, service, out, setting_extra) -> None:
+def _load_sessions(path: Path, limit: int | None) -> list[Session]:
+    sessions = read_workload(path)
+    return sessions if limit is None else sessions[:limit]
+
+
+def _worker_init(table_path, workload_path, limit, cfg, service, out, setting_extra) -> None:
+    """Per process: the table and the workload are read from their files, never pickled over."""
     _WORKER.update(
         table=TurnTable.load(table_path),
-        sessions=sessions,
+        sessions=_load_sessions(workload_path, limit),
         cfg=cfg,
         service=service,
         out=out,
@@ -261,9 +284,8 @@ def cmd_sim(args: argparse.Namespace) -> int:
         print("--jobs must be at least 1", file=sys.stderr)
         return 2
     work = results_dir(args)
-    sessions = read_workload(Path(args.workload) if args.workload else work / "workload.jsonl")
-    if args.limit is not None:
-        sessions = sessions[: args.limit]
+    workload_path = Path(args.workload) if args.workload else work / "workload.jsonl"
+    sessions = _load_sessions(workload_path, args.limit)
     tok = Tokenizer(cfg["tokenizer"]["id"], cfg["tokenizer"]["revision"])
     base = results_dir(args, provisional=provisional)
     service_info = {"provisional": provisional}
@@ -293,7 +315,7 @@ def cmd_sim(args: argparse.Namespace) -> int:
         with ctx.Pool(
             min(jobs, len(cells)),
             _worker_init,
-            (table_path, sessions, cfg, service, out, extra),
+            (table_path, workload_path, args.limit, cfg, service, out, extra),
         ) as pool:
             for line in pool.imap(_worker_cell, cells):
                 print(line, flush=True)
@@ -563,7 +585,7 @@ def _add_run_vllm(p: argparse.ArgumentParser) -> None:
 
 
 def cmd_run_openrouter(args: argparse.Namespace) -> int:
-    """Part 3: the arms over OpenRouter providers, sequentially, under one budget."""
+    """Part 3: the arms over OpenRouter providers, concurrently on one schedule, one budget."""
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
         print("set OPENROUTER_API_KEY in the environment", file=sys.stderr)

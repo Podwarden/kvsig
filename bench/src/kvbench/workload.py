@@ -135,23 +135,83 @@ def gap_sampler(mu: float, sigma: float, seed: int) -> Callable[[], float]:
     return lambda: float(rng.lognormal(mu, sigma))
 
 
+def _session_row(s: Session) -> dict:
+    """A session with each message stored once: turn k is a cut position into `messages`.
+
+    `messages` is the longest turn's prompt plus its output; `body` is the request body around
+    the messages (model, tools; `messages` is a placeholder there, kept for key order). A turn
+    that is not such a slice (hand-built sessions) is stored whole under `turn`.
+    """
+    if not s.turns:
+        return {"id": s.id, "task": s.task, "scaffold": s.scaffold, "turns": []}
+    longest = max(s.turns, key=lambda t: len(t.body.get("messages") or []))
+    msgs = list(longest.body.get("messages") or [])
+    if longest.output is not None:
+        msgs.append(longest.output)
+    shape = {k: (None if k == "messages" else v) for k, v in longest.body.items()}
+    turns = []
+    for t in s.turns:
+        cut = len(t.body.get("messages") or [])
+        sliced = (
+            t.session == s.id
+            and "messages" in t.body
+            and {k: (None if k == "messages" else v) for k, v in t.body.items()} == shape
+            and list(t.body.keys()) == list(shape)
+            and t.body["messages"] == msgs[:cut]
+        )
+        if not sliced:
+            turns.append({"turn": asdict(t)})
+            continue
+        entry: dict = {
+            "index": t.index,
+            "cut": cut,
+            "prompt_chars": t.prompt_chars,
+            "output_tokens": t.output_tokens,
+        }
+        if t.output is not None and cut < len(msgs) and msgs[cut] == t.output:
+            entry["output_next"] = True  # the output is messages[cut]
+        else:
+            entry["output"] = t.output
+        turns.append(entry)
+    return {
+        "id": s.id,
+        "task": s.task,
+        "scaffold": s.scaffold,
+        "messages": msgs,
+        "body": shape,
+        "turns": turns,
+    }
+
+
+def _session_from_row(row: dict) -> Session:
+    if "messages" not in row:  # the earlier layout: every turn body written out in full
+        turns = tuple(Turn(**t.get("turn", t)) for t in row["turns"])
+        return Session(row["id"], row["task"], row["scaffold"], turns)
+    msgs, shape = row["messages"], row["body"]
+    out = []
+    for e in row["turns"]:
+        if "turn" in e:
+            out.append(Turn(**e["turn"]))
+            continue
+        cut = e["cut"]
+        body = {k: (msgs[:cut] if k == "messages" else v) for k, v in shape.items()}
+        output = msgs[cut] if e.get("output_next") else e.get("output")
+        out.append(Turn(row["id"], e["index"], body, e["prompt_chars"], e["output_tokens"], output))
+    return Session(row["id"], row["task"], row["scaffold"], tuple(out))
+
+
 def write_workload(path: Path, sessions: list[Session]) -> None:
-    """One session per line; turn bodies and `output_tokens` included."""
+    """One session per line, each message once (see `_session_row`); size is linear in messages."""
     with path.open("w") as f:
         for s in sessions:
-            row = {
-                "id": s.id,
-                "task": s.task,
-                "scaffold": s.scaffold,
-                "turns": [asdict(t) for t in s.turns],
-            }
-            f.write(json.dumps(row) + "\n")
+            f.write(json.dumps(_session_row(s)) + "\n")
 
 
 def read_workload(path: Path) -> list[Session]:
+    """The sessions `write_workload` wrote; turn bodies are slices of one message list."""
     out = []
-    for line in path.read_text().splitlines():
-        row = json.loads(line)
-        turns = tuple(Turn(**t) for t in row["turns"])
-        out.append(Session(row["id"], row["task"], row["scaffold"], turns))
+    with path.open() as f:
+        for line in f:
+            if line.strip():
+                out.append(_session_from_row(json.loads(line)))
     return out

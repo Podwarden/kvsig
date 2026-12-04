@@ -187,3 +187,57 @@ def test_load_zero_limit_does_not_download(tmp_path, monkeypatch):
 
     monkeypatch.setattr(datasets, "hf_hub_download", boom)
     assert list(datasets.load("nebius-openhands", "train", 0, tmp_path)) == []
+
+
+def _long_traj(n_turns: int) -> dict:
+    msgs = [{"role": "system", "content": "sys-marker-0"}]
+    for k in range(n_turns):
+        msgs.append({"role": "user", "content": f"user-marker-{k} " + "x " * 20})
+        msgs.append({"role": "assistant", "content": f"asst-marker-{k}"})
+    return {"trajectory_id": "t", "instance_id": "i", "trajectory": msgs, "tools": [{"t": 1}]}
+
+
+def test_workload_stores_each_message_once(tmp_path):
+    from dataclasses import replace
+
+    from kvbench.workload import read_workload, write_workload
+
+    s = trajectory_to_session(_long_traj(50), session_id="s", scaffold="o")
+    s = replace(s, turns=tuple(replace(t, output_tokens=t.index + 1) for t in s.turns))
+    p = tmp_path / "w.jsonl"
+    write_workload(p, [s])
+    text = p.read_text()
+    for k in range(50):  # every message once, however many turns carry it
+        assert text.count(f'"user-marker-{k} ') == 1
+        assert text.count(f'asst-marker-{k}"') == 1
+    assert text.count("sys-marker-0") == 1
+    back = read_workload(p)
+    assert back == [s]
+    # turn bodies are slices of one shared message list (the dicts are shared, not copied)
+    t0, t9 = back[0].turns[0].body["messages"], back[0].turns[9].body["messages"]
+    assert t0[0] is t9[0]
+
+
+def test_workload_size_is_linear_in_messages(tmp_path):
+    from kvbench.workload import write_workload
+
+    sizes = []
+    for n in (20, 40, 80):
+        p = tmp_path / f"w{n}.jsonl"
+        write_workload(p, [trajectory_to_session(_long_traj(n), session_id="s", scaffold="o")])
+        sizes.append(p.stat().st_size)
+    # doubling the turns about doubles the file (quadratic growth would quadruple it)
+    assert sizes[1] / sizes[0] < 2.3 and sizes[2] / sizes[1] < 2.3
+
+
+def test_workload_roundtrip_of_hand_built_sessions(tmp_path):
+    """Sessions whose turns are not prefixes of one list still round-trip exactly."""
+    from kvbench.workload import read_workload, write_workload
+
+    a = Turn("x", 0, {"model": "bench", "messages": [{"role": "user", "content": "a"}]}, 1, 5)
+    b = Turn("x", 1, {"model": "bench", "messages": [{"role": "user", "content": "b"}]}, 1, 5)
+    other = Turn("y", 0, {"model": "m2", "messages": []}, 0, 0, {"role": "assistant"})
+    sessions = [Session("x", "x", "t", (a, b)), Session("z", "z", "t", (other,))]
+    p = tmp_path / "w.jsonl"
+    write_workload(p, sessions)
+    assert read_workload(p) == sessions

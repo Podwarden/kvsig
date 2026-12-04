@@ -205,3 +205,50 @@ def test_report_without_timing_pass_has_no_route_us(tok, tmp_path, monkeypatch):
     rep = json.loads((root / "report.json").read_text())
     cell = rep["part1"][cli.cell_name(cfg["committed"])]
     assert all(s["route_us_p50"] is None for s in cell.values())
+
+
+def test_sweep_workers_load_the_workload_from_its_path(tok, tmp_path, monkeypatch):
+    """No session crosses the process boundary: each worker reads the workload file once."""
+    cfg, base = _sweep_setup(tok, tmp_path, monkeypatch)
+    seen = {}
+
+    class InlinePool:
+        def __init__(self, n, init, initargs):
+            seen["initargs"] = initargs
+            init(*initargs)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def imap(self, fn, cells):
+            return map(fn, cells)
+
+    class Ctx:
+        Pool = InlinePool
+
+    monkeypatch.setattr(cli.multiprocessing, "get_context", lambda kind: Ctx())
+    svc = ["--service-provisional", "0.05,0.0002,0.02"]
+    assert cli.main(["sim", *base, *svc, "--jobs", "2", "--limit", "3"]) == 0
+    from kvbench.workload import Session
+
+    def has_session(x):
+        if isinstance(x, Session):
+            return True
+        return isinstance(x, list | tuple) and any(has_session(y) for y in x)
+
+    assert not any(has_session(a) for a in seen["initargs"])
+    assert len(cli._WORKER["sessions"]) == 3  # --limit applied in the worker
+
+
+def test_select_counts_conv_collisions(tok):
+    cfg = {**CFG, "selection": {**CFG["selection"], "keep": 10}}
+    # t1 and t2 open with the same messages (different tasks): one kvsig conv between them
+    rows = [row(1, words=60), row(2, words=60), row(3, words=60, base=500)]
+    kept, counts = cli.select_sessions(rows, tok, cfg)
+    assert len(kept) == 3
+    assert counts["conv_collisions"] == 2
+    _, counts = cli.select_sessions([row(1, words=60), row(3, words=60, base=500)], tok, cfg)
+    assert counts["conv_collisions"] == 0

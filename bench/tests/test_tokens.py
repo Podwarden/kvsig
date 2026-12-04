@@ -132,3 +132,25 @@ def test_real_tokenizer_prefix(session):
     ta = real.prompt_tokens(turns[0].body, add_generation_prompt=False)
     tb = real.prompt_tokens(turns[1].body)
     assert tb[: len(ta)] == ta
+
+
+def test_strftime_now_is_pinned_per_tokenizer(tok, tmp_path, monkeypatch):
+    """The template date is fixed when the tokenizer is built: no prefix change at midnight."""
+    import datetime as dt
+
+    from kvbench import tokens
+
+    path = tmp_path / "tokenizer.json"
+    tok._tok.save(str(path))
+    days = iter([dt.datetime(2026, 12, 4, 23, 59, 59), dt.datetime(2026, 12, 5, 0, 0, 1)])
+
+    class Clock(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return next(days)
+
+    monkeypatch.setattr(tokens, "datetime", Clock)
+    t = Tokenizer.from_files(path, "{{ strftime_now('%d') }}")
+    body = {"messages": []}
+    assert t.render(body) == "04"
+    assert t.render(body) == "04"  # the clock moved past midnight; the template did not

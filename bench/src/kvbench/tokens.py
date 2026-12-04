@@ -34,10 +34,6 @@ def _special_token(value) -> str:
     return value or ""
 
 
-def _strftime_now(fmt: str) -> str:
-    return datetime.now().strftime(fmt)
-
-
 def _select_template(raw: str | list | None) -> str:
     """`chat_template` in tokenizer_config.json is a string or a list of named templates."""
     if isinstance(raw, str):
@@ -99,7 +95,10 @@ class Tokenizer:
         )
         env.filters["tojson"] = _tojson
         env.globals["raise_exception"] = _raise_exception
-        env.globals["strftime_now"] = _strftime_now
+        # the date is pinned when the tokenizer is built, so a template that prints it cannot
+        # change every prompt's prefix when a run crosses midnight
+        self.pinned_now = datetime.now()
+        env.globals["strftime_now"] = self.pinned_now.strftime
         self._template = env.from_string(chat_template)
 
     def render(self, body: dict, add_generation_prompt: bool = True) -> str:
