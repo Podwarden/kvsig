@@ -1,8 +1,22 @@
 """Discrete-event simulation of routed agent sessions over replicas with a prefix cache.
 
-Every policy runs through the same event loop, the same caches and the same
-timing model; only `policy.choose` differs. Nothing reads the wall clock or an
-unseeded random source: the tool gap sampler passed in is the only randomness.
+Every policy runs through the same event loop, the same caches, the same
+timing model and the same pre-drawn tool gaps; only `policy.choose` differs.
+Nothing reads the wall clock or an unseeded random source: the gap sampler
+passed in is the only randomness, and it is drawn up front in session and turn
+order.
+
+Timing model per replica:
+- At most `max_seqs` requests are admitted at once; the rest wait FIFO.
+- Prefill is serialized first-come first-served: a request's prefill starts at
+  max(admission, end of the previous prefill on that replica) and takes
+  a + b * uncached tokens. So concentrating load on one replica costs TTFT.
+- Decode is assumed independent per request (c seconds per output token
+  whatever the batch): batched decode is memory-bound, so a larger batch barely
+  slows each sequence. This is an assumption, not a measurement.
+- A cached block is usable only once computed: it carries the first-token time
+  of the request that inserted it, and a hit counts only leading blocks ready
+  by the hitting request's prefill start.
 """
 
 from __future__ import annotations
@@ -53,31 +67,35 @@ class PrefixCache:
 
     A block is pinned while a running request references it. Released blocks go
     to the most-recent end tail-first, so a prompt's tail is evicted before its
-    head (as vLLM frees a request's blocks in reverse order).
+    head (as vLLM frees a request's blocks in reverse order). Each block carries
+    the time it becomes usable (its inserter's first-token time).
     """
 
     def __init__(self, capacity_blocks: int):
         self.capacity = capacity_blocks
         self._free: OrderedDict[bytes, None] = OrderedDict()  # unpinned, LRU first
         self._pins: dict[bytes, int] = {}
+        self._ready: dict[bytes, float] = {}  # every present block
 
     def __len__(self) -> int:
-        return len(self._free) + len(self._pins)
+        return len(self._ready)
 
-    def _has(self, h: bytes) -> bool:
-        return h in self._pins or h in self._free
-
-    def hit(self, hashes: list[bytes]) -> int:
-        """Number of leading blocks present."""
+    def hit(self, hashes: list[bytes], at: float) -> int:
+        """Number of leading blocks present and computed by time `at`."""
         n = 0
         for h in hashes:
-            if not self._has(h):
+            ready = self._ready.get(h)
+            if ready is None or ready > at:
                 break
             n += 1
         return n
 
-    def acquire(self, hashes: list[bytes]) -> list[bytes]:
-        """Insert or touch and pin the leading blocks that fit; return those pinned."""
+    def acquire(self, hashes: list[bytes], ready_at: float) -> list[bytes]:
+        """Insert or touch and pin the leading blocks that fit; return those pinned.
+
+        A newly inserted block becomes usable at `ready_at`; a block already
+        present keeps its ready time.
+        """
         held: list[bytes] = []
         for h in hashes:
             if h in self._pins:
@@ -89,8 +107,10 @@ class PrefixCache:
                 if len(self) >= self.capacity:
                     if not self._free:
                         break  # everything else is pinned: skip the rest of the prompt
-                    self._free.popitem(last=False)
+                    evicted, _ = self._free.popitem(last=False)
+                    del self._ready[evicted]
                 self._pins[h] = 1
+                self._ready[h] = ready_at
             held.append(h)
         return held
 
@@ -106,6 +126,7 @@ class PrefixCache:
 
 @dataclass
 class _Req:
+    pos: int  # position of its session in sessions_at
     session: Session
     turn: int
     arrival: float
@@ -118,10 +139,22 @@ class _Req:
 class _Replica:
     cache: PrefixCache
     running: int = 0
+    prefill_free_at: float = 0.0
     queue: deque[_Req] = field(default_factory=deque)
 
 
 _ARRIVE, _FINISH = 0, 1
+
+
+def draw_gaps(
+    sessions_at: list[tuple[float, Session]], gap: Callable[[], float]
+) -> list[list[float]]:
+    """Gap before each turn k >= 1, drawn in session order then turn order.
+
+    Drawing up front, independent of the run, gives every policy the same think
+    times. `out[i][k - 1]` is the gap before turn k of the i-th session.
+    """
+    return [[gap() for _ in sess.turns[1:]] for _, sess in sessions_at]
 
 
 def simulate(
@@ -133,10 +166,14 @@ def simulate(
 ) -> list[Record]:
     """Replay sessions through `s.replicas` simulated replicas routed by `policy`.
 
-    Records come back in arrival order. TTFT includes queueing; prefill costs
-    a + b * uncached tokens, decode c * output tokens; turn k+1 arrives at turn
-    k's finish plus `gap()`. Generated tokens are not cached.
+    Records come back in arrival order. TTFT is first token minus arrival, so it
+    includes admission and prefill queueing; turn k+1 arrives at turn k's finish
+    plus its pre-drawn gap. Generated tokens are not cached. See the module
+    docstring for the timing model.
     """
+    if s.max_seqs <= 0:
+        raise ValueError(f"max_seqs must be positive, got {s.max_seqs}")
+    gaps = draw_gaps(sessions_at, gap)
     policy.reset()
     replicas = [_Replica(PrefixCache(s.cache_tokens // s.block)) for _ in range(s.replicas)]
     records: list[Record | None] = []
@@ -158,12 +195,14 @@ def simulate(
         # hashes live only on the running request, so memory stays bounded
         tokens = tok.prompt_tokens(r.session.turns[r.turn].body)
         n_tokens, hashes = len(tokens), block_hashes(tokens, s.block)
+        prefill_start = max(now, rep.prefill_free_at)
         # as vLLM: a hit never covers the whole prompt; the last token is always computed
-        hit = min(rep.cache.hit(hashes), max(0, n_tokens - 1) // s.block)
+        hit = min(rep.cache.hit(hashes, prefill_start), max(0, n_tokens - 1) // s.block)
         cached = hit * s.block
-        r.held = rep.cache.acquire(hashes)
+        first = prefill_start + s.a + s.b * (n_tokens - cached)
+        rep.prefill_free_at = first
+        r.held = rep.cache.acquire(hashes, ready_at=first)
         rep.running += 1
-        first = now + s.a + s.b * (n_tokens - cached)
         d = r.decision
         records[r.slot] = Record(
             part="sim",
@@ -184,14 +223,14 @@ def simulate(
         while rep.queue and rep.running < s.max_seqs:
             start(rep, rep.queue.popleft(), now)
 
-    for t, sess in sessions_at:
+    for pos, (t, sess) in enumerate(sessions_at):
         if sess.turns:
-            push(t, _ARRIVE, (sess, 0))
+            push(t, _ARRIVE, (pos, sess, 0))
 
     while heap:
         now, _, kind, payload = heapq.heappop(heap)
         if kind == _ARRIVE:
-            sess, k = payload
+            pos, sess, k = payload
             req = Request(sess.turns[k].body, sess.id)
             load = [rep.running + len(rep.queue) for rep in replicas]
             d = policy.choose(req, load)
@@ -199,7 +238,7 @@ def simulate(
                 raise ValueError(f"{policy.name} chose replica {d.replica} of {s.replicas}")
             policy.served(req, d.replica)
             rep = replicas[d.replica]
-            rep.queue.append(_Req(sess, k, now, d, len(records)))
+            rep.queue.append(_Req(pos, sess, k, now, d, len(records)))
             records.append(None)
             drain(rep, now)
         else:
@@ -209,7 +248,7 @@ def simulate(
             rep.running -= 1
             r.held = []
             if r.turn + 1 < len(r.session.turns):
-                push(now + gap(), _ARRIVE, (r.session, r.turn + 1))
+                push(now + gaps[r.pos][r.turn], _ARRIVE, (r.pos, r.session, r.turn + 1))
             drain(rep, now)
 
     return records  # type: ignore[return-value]  # every slot is filled once its request starts

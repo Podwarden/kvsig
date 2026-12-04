@@ -2,7 +2,7 @@ from dataclasses import asdict
 
 import pytest
 from kvbench.policies import Decision, make
-from kvbench.sim import PrefixCache, SimSettings, simulate
+from kvbench.sim import PrefixCache, SimSettings, draw_gaps, simulate
 from kvbench.tokens import Tokenizer, block_hashes
 from kvbench.workload import Session, Turn, gap_sampler, schedule
 from kvsig import TEST_KEY
@@ -210,28 +210,28 @@ def test_policy_reset_and_fresh_cache(tok):
 def test_cache_lru_pins_and_partial_insert():
     c = PrefixCache(4)
     a = [b"a0", b"a1", b"a2"]
-    held = c.acquire(a)
+    held = c.acquire(a, 0.0)
     assert held == a
     b = [b"b0", b"b1", b"b2"]
     # a is pinned: only one free slot, so b gets its first block and skips the rest
-    held_b = c.acquire(b)
+    held_b = c.acquire(b, 0.0)
     assert held_b == [b"b0"]
-    assert c.hit(a) == 3 and c.hit(b) == 1
+    assert c.hit(a, 0.0) == 3 and c.hit(b, 0.0) == 1
     c.release(held)
     c.release(held_b)
     # tail blocks are freed first-to-evict, so a's head outlives its tail
-    c.acquire([b"c0"])
-    assert c.hit(a) == 2 and c.hit(b) == 1
+    c.acquire([b"c0"], 0.0)
+    assert c.hit(a, 0.0) == 2 and c.hit(b, 0.0) == 1
 
 
 def test_cache_hit_refreshes_recency():
     c = PrefixCache(4)
-    c.release(c.acquire([b"a0", b"a1"]))
-    c.release(c.acquire([b"b0", b"b1"]))
-    c.release(c.acquire([b"a0", b"a1"]))  # a touched: b is now the LRU
-    c.release(c.acquire([b"c0", b"c1"]))
-    assert c.hit([b"a0", b"a1"]) == 2
-    assert c.hit([b"b0", b"b1"]) == 0
+    c.release(c.acquire([b"a0", b"a1"], 0.0))
+    c.release(c.acquire([b"b0", b"b1"], 0.0))
+    c.release(c.acquire([b"a0", b"a1"], 0.0))  # a touched: b is now the LRU
+    c.release(c.acquire([b"c0", b"c1"], 0.0))
+    assert c.hit([b"a0", b"a1"], 0.0) == 2
+    assert c.hit([b"b0", b"b1"], 0.0) == 0
 
 
 def test_hit_capped_below_full_prompt(tok):
@@ -254,3 +254,95 @@ def test_hit_capped_below_full_prompt(tok):
     n = len(tok.prompt_tokens(body))
     assert recs[0].prompt_tokens == recs[1].prompt_tokens == n
     assert recs[1].cached_tokens == n - BLOCK
+
+
+def test_cache_block_usable_only_once_ready():
+    c = PrefixCache(8)
+    c.acquire([b"a0", b"a1"], 5.0)
+    assert c.hit([b"a0", b"a1"], 4.9) == 0
+    assert c.hit([b"a0", b"a1"], 5.0) == 2
+    # a later toucher does not move an existing block's ready time
+    c.acquire([b"a0", b"a1", b"a2"], 9.0)
+    assert c.hit([b"a0", b"a1", b"a2"], 6.0) == 2
+
+
+def test_cache_reinsert_after_eviction_sets_new_ready_time():
+    c = PrefixCache(1)
+    c.release(c.acquire([b"a0"], 1.0))
+    c.release(c.acquire([b"b0"], 2.0))  # evicts a0
+    c.release(c.acquire([b"a0"], 7.0))
+    assert c.hit([b"a0"], 6.0) == 0
+    assert c.hit([b"a0"], 7.0) == 1
+
+
+def test_prefill_serialized_per_replica(tok):
+    """Two requests admitted together: the second prefills after the first."""
+    x, y = session("x", 0, 1), session("y", 500, 1)
+    st = settings(max_seqs=2, a=0.5, b=0.0, c=0.1, fixed_output_tokens=10)
+    recs = simulate([(0.0, x), (0.0, y)], policy("RR", 1), st, const_gap(), tok)
+    by = {r.session: r.ttft_s for r in recs}
+    assert by == {"x": pytest.approx(0.5), "y": pytest.approx(1.0)}
+
+
+def test_concurrent_same_prefix_hits_only_computed_blocks(tok):
+    """y arrives while x is still prefilling the same prompt; y's prefill waits for x's,
+    and only then may it use x's blocks."""
+    body = session("x", 0, 1).turns[0].body
+    x = Session("x", "x", "test", (Turn("x", 0, body, 0, 1),))
+    y = Session("y", "y", "test", (Turn("y", 0, body, 0, 1),))
+    n = len(tok.prompt_tokens(body))
+    st = settings(max_seqs=2, a=0.0, b=0.01, c=0.0)
+    recs = simulate([(0.0, x), (0.001, y)], policy("RR", 1), st, const_gap(), tok)
+    rx, ry = recs
+    assert rx.cached_tokens == 0
+    x_first = rx.ttft_s
+    assert x_first == pytest.approx(0.01 * n)
+    # y's prefill starts at x's first token, when x's blocks become ready
+    hit = min(n // BLOCK, (n - 1) // BLOCK) * BLOCK
+    assert ry.cached_tokens == hit
+    assert 0.001 + ry.ttft_s == pytest.approx(x_first + 0.01 * (n - hit))
+
+
+def test_gaps_identical_across_policies(tok):
+    sessions = [session(f"s{i}", i * 300, 3) for i in range(4)]
+    sched = schedule(sessions, rate_per_s=5.0, seed=3)
+    assert draw_gaps(sched, gap_sampler(0.0, 1.0, seed=9)) == draw_gaps(
+        sched, gap_sampler(0.0, 1.0, seed=9)
+    )
+    table = draw_gaps(sched, iter(range(100)).__next__)
+    assert table == [[0, 1], [2, 3], [4, 5], [6, 7]]  # session order, then turn order
+
+    for name in ("RR", "LL"):
+        n_gaps, at_first_choose = _gap_draws_before_routing(sched, policy(name, 2), tok)
+        assert n_gaps == 8
+        assert at_first_choose == {8}  # every gap drawn before any routing decision
+
+
+def _gap_draws_before_routing(sched, inner, tok):
+    """Run the sim; return how many gaps were drawn and the counts seen at each choose."""
+    calls, seen = [], set()
+
+    def gap():
+        calls.append(None)
+        return 1.0
+
+    class Watch:
+        name = inner.name
+
+        def choose(self, req, load):
+            seen.add(len(calls))
+            return inner.choose(req, load)
+
+        def served(self, req, replica):
+            inner.served(req, replica)
+
+        def reset(self):
+            inner.reset()
+
+    simulate(sched, Watch(), settings(replicas=2), gap, tok)
+    return len(calls), seen
+
+
+def test_max_seqs_must_be_positive(tok):
+    with pytest.raises(ValueError, match="max_seqs"):
+        simulate([], policy("RR", 1), settings(max_seqs=0), const_gap(), tok)
