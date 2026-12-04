@@ -20,6 +20,7 @@ class FakeOpenAI:
         prompt_tokens: int = 100,
         cached_tokens: int | None = 48,
         status: int | None = None,  # answer completions with this HTTP status
+        ok_first: int = 0,  # ... except the first this many, answered normally
         no_usage: bool = False,  # omit the final usage chunk
         no_details: bool = False,  # usage without prompt_tokens_details
         delay: float = 0.0,  # sleep before answering (timeouts)
@@ -35,11 +36,16 @@ class FakeOpenAI:
         bill: float = 0.0,  # added to key_usage per completion (the key counter moves)
         key_status: int = 200,
         key_delay: float = 0.0,  # sleep before answering /key, from its second call on
+        # OpenRouter model endpoints: provider name -> (prompt, input_cache_read) USD per token,
+        # served as strings as OpenRouter does; a None price is left out of `pricing`
+        prices: dict[str, tuple[float | None, float | None]] | None = None,
+        endpoints_status: int = 200,
     ):
         self.reply = reply
         self.prompt_tokens = prompt_tokens
         self.cached_tokens = cached_tokens
         self.status = status
+        self.ok_first = ok_first
         self.no_usage = no_usage
         self.no_details = no_details
         self.delay = delay
@@ -55,6 +61,13 @@ class FakeOpenAI:
         self.bill = bill
         self.key_status = key_status
         self.key_delay = key_delay
+        self.prices = (
+            {"Alpha": (1e-6, 1e-7), "Beta": (2e-6, 5e-7), "Gamma": (4e-6, None)}
+            if prices is None
+            else prices
+        )
+        self.endpoints_status = endpoints_status
+        self.endpoints_calls: list[str] = []
         self.request_times: list[float] = []
         self.key_calls = 0
         self.key_auth: list[str | None] = []
@@ -68,6 +81,7 @@ class FakeOpenAI:
         app.router.add_post("/v1/chat/completions", self._completions)
         app.router.add_post("/api/v1/chat/completions", self._completions)
         app.router.add_get("/api/v1/key", self._key)
+        app.router.add_get("/api/v1/models/{model:.+}/endpoints", self._endpoints)
         app.router.add_post("/reset_prefix_cache", self._reset)
         self._runner = web.AppRunner(app)
         await self._runner.setup()
@@ -94,6 +108,29 @@ class FakeOpenAI:
             return web.json_response({"error": "forced"}, status=self.key_status)
         return web.json_response({"data": {"usage": self.key_usage, "limit": None}})
 
+    async def _endpoints(self, request: web.Request) -> web.Response:
+        """OpenRouter `GET /models/{author}/{slug}/endpoints` (the shape the driver assumes)."""
+        model = request.match_info["model"]
+        self.endpoints_calls.append(model)
+        if self.endpoints_status != 200:
+            return web.json_response({"error": "forced"}, status=self.endpoints_status)
+        eps = []
+        for name, (prompt, cache_read) in self.prices.items():
+            pricing = {"completion": "0.000002"}
+            if prompt is not None:
+                pricing["prompt"] = f"{prompt:.12f}"
+            if cache_read is not None:
+                pricing["input_cache_read"] = f"{cache_read:.12f}"
+            eps.append(
+                {
+                    "name": f"{name} | {model}",
+                    "provider_name": name,
+                    "tag": name.lower(),
+                    "pricing": pricing,
+                }
+            )
+        return web.json_response({"data": {"id": model, "endpoints": eps}})
+
     async def _completions(self, request: web.Request) -> web.StreamResponse:
         body = await request.json()
         self.requests.append(body)
@@ -101,7 +138,7 @@ class FakeOpenAI:
         self.key_usage += self.bill
         if self.delay:
             await asyncio.sleep(self.delay)
-        if self.status is not None:
+        if self.status is not None and len(self.requests) > self.ok_first:
             return web.json_response({"error": "forced"}, status=self.status)
         resp = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
         await resp.prepare(request)

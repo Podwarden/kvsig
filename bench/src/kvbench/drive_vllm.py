@@ -32,6 +32,7 @@ from kvbench.workload import Session, gap_sampler
 PART = "part2"
 DEFAULT_TIMEOUT_S = 600.0
 RESET_TIMEOUT_S = 60.0
+WARMUP_TEXT = "kvbench warm-up: reply with one word."
 
 
 class ResetError(RuntimeError):
@@ -221,6 +222,51 @@ async def reset_caches(client: httpx.AsyncClient, endpoints: list[str]) -> None:
                 f"POST /reset_prefix_cache failed on endpoint {i} ({why}); "
                 "results without a cache reset are invalid (is VLLM_SERVER_DEV_MODE=1 set?)"
             )
+
+
+class WarmupError(RuntimeError):
+    """A warm-up request failed: the endpoint is not ready, so no policy may run."""
+
+
+async def warm_up(
+    endpoints: list[str],
+    served_model: str,
+    *,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    client: httpx.AsyncClient | None = None,
+) -> None:
+    """One small request to every endpoint, then every prefix cache reset.
+
+    Run once before the first policy, so the first policy does not pay for cold kernels,
+    compilation or connection setup that later policies skip. Raises `WarmupError` or
+    `ResetError` on failure.
+    """
+    own = client is None
+    if client is None:
+        client = httpx.AsyncClient(trust_env=False, timeout=httpx.Timeout(None, connect=30.0))
+    try:
+        payload = {
+            "model": served_model,
+            "messages": [{"role": "user", "content": WARMUP_TEXT}],
+            "max_tokens": 1,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+            "temperature": 0,
+        }
+        for i, e in enumerate(endpoints):
+            try:
+                async with asyncio.timeout(timeout_s):
+                    out = await _stream_request(
+                        client, f"{e}/v1/chat/completions", payload, time.monotonic
+                    )
+            except Exception as exc:  # noqa: BLE001
+                out = Outcome(error=type(exc).__name__)
+            if out.error is not None:
+                raise WarmupError(f"warm-up request failed on endpoint {i} ({out.error})")
+        await reset_caches(client, endpoints)
+    finally:
+        if own:
+            await client.aclose()
 
 
 def _has_token(chunk: dict) -> bool:

@@ -89,6 +89,11 @@ def test_fit_command_writes_service_once(tmp_path, capsys):
     cfg = json.loads(cfg_path.read_text())
     assert all(close(cfg["service"][k], v) for k, v in zip("abc", (A, B, C), strict=True))
     assert cfg["bar"] == json.loads(CONFIG.read_text())["bar"]  # nothing else changed
+    detail = json.loads((res / "fit.json").read_text())  # persisted for the report
+    assert {k: detail[k] for k in "abc"} == cfg["service"]
+    for k in ("r2_prefill", "r2_decode", "prefill_selection", "prefill_records",
+              "decode_records", "decode_requested_count"):  # fmt: skip
+        assert k in detail
     before = cfg_path.read_text()
     assert cli.main(["fit", *base]) == 1  # not null any more: refuses
     assert cfg_path.read_text() == before
@@ -122,3 +127,4 @@ def test_fit_command_refuses_when_null_text_not_found(tmp_path, capsys):
     assert cli.main(["fit", *base]) == 1
     assert "cannot find the exact text" in capsys.readouterr().err
     assert cfg_path.read_text() == before
+    assert not (res / "fit.json").exists()  # nothing applied, nothing recorded

@@ -30,6 +30,14 @@ is larger), reaches `stop_usd`, no new turn starts (in-flight ones finish and ar
 sleeps are woken and the sessions end. If the key endpoint cannot be read the run stops too:
 it never continues blind. A failed closing read is recorded as `spend_after_error` only.
 
+Prices (ruling R19): providers charge different prices for the same tokens, so a raw cost
+comparison between arms would partly measure the price mix. At run start, before anything is
+sent, `fetch_prices` reads every configured provider's uncached prompt price and cache-read
+price for the model from OpenRouter's model-endpoints API; they go into every arm's meta as
+`prices`, and the run refuses to start if any provider's prompt price cannot be read. Each
+record gets `cost_index` = cost_usd / (prompt_tokens x the serving provider's prompt price):
+1.0 is "billed as if nothing was cached", whatever the provider's price level.
+
 The API key is only ever the Authorization header of the client; errors are recorded by
 exception type name only.
 """
@@ -66,6 +74,10 @@ HEAD_ROLES = ("system", "developer")
 
 class KeyReadError(RuntimeError):
     """The key endpoint could not be read (message carries no secret)."""
+
+
+class PriceReadError(RuntimeError):
+    """Provider prices for the model could not be read: the run must not start."""
 
 
 def salt(body: dict, nonce: str) -> dict:
@@ -161,6 +173,82 @@ async def fetch_usage(client: httpx.AsyncClient, base_url: str) -> float:
         raise
     except Exception as exc:  # noqa: BLE001 - type name only: nothing from the request is echoed
         raise KeyReadError(type(exc).__name__) from None
+
+
+def _price(value: Any) -> float | None:
+    """OpenRouter prices are decimal strings (USD per token); None if absent or unreadable."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return None
+    return out if out >= 0 else None
+
+
+async def fetch_prices(
+    client: httpx.AsyncClient, base_url: str, model: str, providers: list[str]
+) -> dict[str, dict[str, float | None]]:
+    """`{provider: {"prompt": USD/token, "cache_read": USD/token or None}}` for `model`.
+
+    Reads `GET {base_url}/models/{model}/endpoints`. Assumed response shape (OpenRouter's
+    model-endpoints API): `{"data": {"endpoints": [{"provider_name": str, "tag": str,
+    "pricing": {"prompt": str, "input_cache_read": str, ...}}, ...]}}`; a provider matches an
+    endpoint by `provider_name` (case and punctuation ignored) or by the first part of `tag`.
+    Raises `PriceReadError` (fail safe: the run does not start) if the endpoint cannot be read,
+    a configured provider is not listed, its prompt price is missing or not positive, or it
+    lists several endpoints with different prompt prices (which one served is unknown).
+    """
+    try:
+        resp = await client.get(f"{base_url}/models/{model}/endpoints", timeout=30.0)
+        if resp.status_code != 200:
+            raise PriceReadError(f"model endpoints: HTTP {resp.status_code}")
+        endpoints = resp.json()["data"]["endpoints"]
+        if not isinstance(endpoints, list):
+            raise PriceReadError("model endpoints: no endpoint list")
+    except PriceReadError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - type name only: nothing from the request is echoed
+        raise PriceReadError(f"model endpoints: {type(exc).__name__}") from None
+    out: dict[str, dict[str, float | None]] = {}
+    for p in providers:
+        want = _norm(p)
+        found = []
+        for e in endpoints:
+            if not isinstance(e, dict):
+                continue
+            tag = str(e.get("tag") or "").split("/")[0]
+            if want in (_norm(str(e.get("provider_name") or "")), _norm(tag)):
+                pricing = e.get("pricing") or {}
+                found.append(
+                    (_price(pricing.get("prompt")), _price(pricing.get("input_cache_read")))
+                )
+        if not found:
+            raise PriceReadError(f"provider {p!r} is not listed for {model}")
+        prompts = {f[0] for f in found}
+        if len(prompts) != 1 or not next(iter(prompts)):
+            raise PriceReadError(f"provider {p!r}: no single positive prompt price")
+        cache_reads = {f[1] for f in found}
+        out[p] = {
+            "prompt": found[0][0],
+            "cache_read": found[0][1] if len(cache_reads) == 1 else None,
+        }
+    return out
+
+
+def fill_cost_index(
+    records: list[Record], providers: list[str], prices: dict[str, dict[str, float | None]]
+) -> None:
+    """`cost_index` of every successful costed record whose serving provider is known."""
+    for r in records:
+        r.cost_index = None
+        if r.error is not None or r.cost_usd is None or not r.prompt_tokens:
+            continue
+        if not 0 <= r.replica < len(providers):
+            continue
+        price = (prices.get(providers[r.replica]) or {}).get("prompt")
+        if price:
+            r.cost_index = r.cost_usd / (r.prompt_tokens * price)
 
 
 class Budget:
@@ -327,6 +415,7 @@ async def _run_arm(
     meta: dict,
     count_tokens: Callable[[dict], int] | None,
     gaps: list[list[float]] | None,
+    prices: dict[str, dict[str, float | None]],
 ) -> list[Record]:
     model, providers = _check(arm, budget.stop_usd, cfg)
     nonce = nonce or secrets.token_hex(8)
@@ -358,6 +447,7 @@ async def _run_arm(
         nonce=nonce,
         stop_usd=budget.stop_usd,
         provider_mismatches=0,
+        prices=prices,
     )
     if budget.stopped:
         return []
@@ -417,6 +507,7 @@ async def _run_arm(
         stop=budget.stop_event,
     )
     _fill_predicted(records, infos)
+    fill_cost_index(records, providers, prices)
     return records
 
 
@@ -457,14 +548,15 @@ async def run_arms(
 
     Returns `{arm: (records, meta)}`; every arm keeps all its records. A stop (budget, or an
     unreadable key) ends every arm at the same point. Never raises for an unreadable key.
+    Raises `PriceReadError`, before anything is sent, if provider prices cannot be read.
     """
-    for arm in arms:
-        _check(arm, stop_usd, cfg)
+    checked = [_check(arm, stop_usd, cfg) for arm in arms]  # every arm: one model, providers
     base_url = base_url.rstrip("/")
     metas: dict[str, dict] = {a: {} for a in arms}
     client = _new_client(api_key)
     budget = Budget(client, base_url, stop_usd, key_interval_s)
     try:
+        prices = await fetch_prices(client, base_url, *checked[0]) if checked else {}
         await budget.start(baseline)
         if gaps is None:
             gaps = draw_gaps(
@@ -484,6 +576,7 @@ async def run_arms(
                     meta=metas[arm],
                     count_tokens=count_tokens,
                     gaps=gaps,
+                    prices=prices,
                 )
                 for arm in arms
             )
@@ -509,8 +602,8 @@ async def run_openrouter(
 ) -> list[Record]:
     """One arm (see `run_arms`, which is how a real run is made); `meta` is filled in.
 
-    meta: arm, providers, model, nonce, stop_usd, stopped_by_budget, stop_reason, spend_before,
-    spend_after, spend_after_error, provider_mismatches, reported_cost_usd.
+    meta: arm, providers, model, nonce, stop_usd, prices, stopped_by_budget, stop_reason,
+    spend_before, spend_after, spend_after_error, provider_mismatches, reported_cost_usd.
     """
     out = await run_arms(
         [arm],

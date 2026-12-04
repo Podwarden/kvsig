@@ -17,9 +17,9 @@ from pathlib import Path
 import kvsig
 
 from kvbench import datasets, drive_openrouter
-from kvbench.drive_vllm import DEFAULT_TIMEOUT_S, ResetError, run_vllm
+from kvbench.drive_vllm import DEFAULT_TIMEOUT_S, ResetError, WarmupError, run_vllm, warm_up
 from kvbench.fit import fit_service_detail
-from kvbench.metrics import bar, summarize
+from kvbench.metrics import bar, settings_problem, summarize
 from kvbench.policies import make
 from kvbench.report import render_report
 from kvbench.sim import Record, SimSettings, simulate
@@ -348,7 +348,10 @@ def _read_dir(d: Path) -> list[Record]:
 
 
 def cmd_fit(args: argparse.Namespace) -> int:
-    """a, b from part 2, c from part2-calibration; written to the config only if all are null."""
+    """a, b from part 2, c from part2-calibration; written to the config only if all are null.
+
+    The detail (a, b, c, R2, records used, decode_requested_count) goes to results/<cfg>/fit.json.
+    """
     path = Path(args.config)
     cfg = load_config(path)
     if any(cfg.get("service", {}).get(k) is not None for k in "abc"):
@@ -388,6 +391,8 @@ def cmd_fit(args: argparse.Namespace) -> int:
         path.write_text(text)
         print("config changed outside service; original restored", file=sys.stderr)
         return 1
+    # the fit's detail (R2, records used) for the report: results/<config>/fit.json
+    (d / "fit.json").write_text(json.dumps(fit, indent=2) + "\n")
     return 0
 
 
@@ -423,14 +428,26 @@ def _load_dir(d: Path) -> dict[str, tuple[list[Record], dict]]:
     return {p.stem: read_records_with_setting(p) for p in sorted(d.glob("*.jsonl"))}
 
 
+# a part's files must agree on these (route fields such as route_timing may differ)
+PART2_SAME = (
+    "replicas", "sessions", "served_model", "fixed_output_tokens", "cache", "rate", "output",
+    "guard", "timeout_s",
+)  # fmt: skip
+PART3_SAME = (
+    "providers", "model", "sessions", "rate", "prices", "stop_usd", "spend_before",
+    "spend_after", "stopped_by_budget", "stop_reason", "reported_cost_usd",
+)  # fmt: skip
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
     d = results_dir(args, provisional=args.provisional)
-    # part 1: every sweep cell; the sweep's route_us skips tokenization for TOK, so it is dropped
+    # part 1: every sweep cell; only files that say their routing time was measured show it
+    # (the sweep's route_us skips tokenization for TOK; files without the field are unknown)
     cells: dict[str, tuple[dict, dict]] = {}
     for name, (records, setting) in _load_dir(d / "part1").items():
         summary = summarize(records, setting.get("replicas"))
-        if setting.get("route_timing", "measured") != "measured":
+        if setting.get("route_timing", "unknown") != "measured":
             for s in summary.values():
                 s["route_us_p50"] = None
         cells[name] = (summary, setting)
@@ -439,27 +456,37 @@ def cmd_report(args: argparse.Namespace) -> int:
     timing_file = d / "part1-timing" / f"{committed_name}.jsonl"
     if timing_file.exists():
         records, setting = read_records_with_setting(timing_file)
-        timing = summarize(records, setting.get("replicas"))
-        if committed_name in cells:
-            for name, t in timing.items():
-                if name in cells[committed_name][0]:
-                    cells[committed_name][0][name]["route_us_p50"] = t["route_us_p50"]
+        if setting.get("route_timing", "unknown") == "measured":
+            timing = summarize(records, setting.get("replicas"))
+            if committed_name in cells:
+                for name, t in timing.items():
+                    if name in cells[committed_name][0]:
+                        cells[committed_name][0][name]["route_us_p50"] = t["route_us_p50"]
     report: dict = {"part1": {n: s for n, (s, _) in cells.items()}}
 
     part2 = None
-    files2 = _load_dir(d / "part2")
+    part2_problem = None
+    files2 = _load_dir(d / "part2")  # never part2-rehearsal or part2-calibration
     if files2:
         recs = [r for rs, _ in files2.values() for r in rs]
         setting2 = next(iter(files2.values()))[1]
-        part2 = (summarize(recs, setting2.get("replicas")), setting2)
+        part2_problem = settings_problem(
+            {n: st for n, (_, st) in files2.items()},
+            PART2_SAME,
+            expect={"replicas": cfg["committed"]["replicas"]},
+        )
+        part2 = (summarize(recs, setting2.get("replicas"), pairs=True), setting2)
         report["part2"] = part2[0]
     part3 = None
+    part3_problem = None
     files3 = _load_dir(d / "part3")
     if files3:
         part3 = {}
         for recs, setting3 in files3.values():
-            for arm, s in summarize(recs).items():
-                part3[arm] = (s, setting3, [r.replica for r in recs if r.policy == arm])
+            n_providers = len(setting3.get("providers") or []) or None
+            for arm, s in summarize(recs, n_providers).items():
+                part3[arm] = (s, setting3, [r for r in recs if r.policy == arm])
+        part3_problem = settings_problem({n: st for n, (_, st) in files3.items()}, PART3_SAME)
         report["part3"] = {a: v[0] for a, v in part3.items()}
 
     committed = cells.get(committed_name)
@@ -468,6 +495,8 @@ def cmd_report(args: argparse.Namespace) -> int:
         {a: v[0] for a, v in part3.items()} if part3 else None,
         committed[0] if committed else None,
         **cfg["bar"],
+        part2_problem=part2_problem,
+        part3_problem=part3_problem,
     )
     for name, (summary, _) in cells.items():
         print(f"== part1 {name}\n{format_table(summary)}\n")
@@ -483,6 +512,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         out = Path(f"REPORT-{Path(args.config).stem}.md")
     if out is not None:
         wl = d / "workload_summary.json"
+        fit_path = results_dir(args) / "fit.json"
         out.write_text(
             render_report(
                 config_name=Path(args.config).stem,
@@ -493,6 +523,9 @@ def cmd_report(args: argparse.Namespace) -> int:
                 part2=part2,
                 part3=part3,
                 workload_counts=json.loads(wl.read_text()) if wl.exists() else None,
+                fit=json.loads(fit_path.read_text())
+                if fit_path.exists() and not args.provisional
+                else None,
                 provisional=args.provisional,
             )
         )
@@ -521,12 +554,25 @@ def cmd_run_vllm(args: argparse.Namespace) -> int:
     if not endpoints or bad or not names:
         print(f"need --endpoints and --policies from {POLICIES} (bad: {bad})", file=sys.stderr)
         return 2
+    committed = cfg["committed"]
+    # part2/ holds only runs at the committed replica count (the report reads nothing else);
+    # rehearsals and other counts must name their own directory, e.g. part2-rehearsal
+    subdir = args.out_subdir
+    if subdir is None and len(endpoints) == committed["replicas"]:
+        subdir = "part2"
+    if subdir is None or (subdir == "part2" and len(endpoints) != committed["replicas"]):
+        print(
+            f"{len(endpoints)} endpoints, the committed setting has {committed['replicas']}: "
+            "results may go to part2/ only at the committed count; pass --out-subdir "
+            "(e.g. part2-rehearsal)",
+            file=sys.stderr,
+        )
+        return 2
     work = results_dir(args)
     sessions = read_workload(Path(args.workload) if args.workload else work / "workload.jsonl")
     if args.sessions is not None:
         sessions = sessions[: args.sessions]
     tok = Tokenizer(cfg["tokenizer"]["id"], cfg["tokenizer"]["revision"])
-    committed = cfg["committed"]
     at = schedule(sessions, rate_per_s=cfg["rate_per_s"][committed["rate"]], seed=cfg["seed"])
     setting = {
         **committed,
@@ -536,8 +582,16 @@ def cmd_run_vllm(args: argparse.Namespace) -> int:
         "fixed_output_tokens": cfg["fixed_output_tokens"],
         "timeout_s": args.timeout,
         "sessions": len(sessions),
+        "policy_order": names,  # policies run one after another in this order
+        "warmup": True,
     }
-    out = work / args.out_subdir
+    out = work / subdir
+    try:
+        # before the first policy: one request per endpoint, then every cache reset
+        asyncio.run(warm_up(endpoints, args.served_model, timeout_s=args.timeout))
+    except (WarmupError, ResetError) as exc:
+        print(f"aborted before any policy: {exc}", file=sys.stderr)
+        return 1
     status = 0
     for name in names:
         policy = make(
@@ -576,7 +630,10 @@ def _add_run_vllm(p: argparse.ArgumentParser) -> None:
     p.add_argument("--policies", default=",".join(VLLM_POLICIES))
     p.add_argument("--sessions", type=int, help="use only the first N sessions (rehearsals)")
     p.add_argument("--fixed-output-tokens", type=int, help="override cfg fixed_output_tokens")
-    p.add_argument("--out-subdir", default="part2", help="under results/<config>/")
+    p.add_argument(
+        "--out-subdir",
+        help="under results/<config>/ (default part2, only with the committed replica count)",
+    )
     p.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S, help="seconds per request")
     p.add_argument("--workload", help="workload.jsonl (default: results/<config>/workload.jsonl)")
 
@@ -624,7 +681,11 @@ def cmd_run_openrouter(args: argparse.Namespace) -> int:
             timeout_s=args.timeout,
         )
 
-    results = asyncio.run(run_all())
+    try:
+        results = asyncio.run(run_all())
+    except drive_openrouter.PriceReadError as exc:
+        print(f"provider prices unreadable, not starting: {exc}", file=sys.stderr)
+        return 1
     status = 0
     for arm, (records, meta) in results.items():
         if args.dry_run:

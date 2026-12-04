@@ -514,3 +514,57 @@ def test_run_arms_share_one_budget_and_schedule():
     assert max(counts.values()) - min(counts.values()) <= 4
     assert len({m["nonce"] for _, m in out.values()}) == 4
     assert all(m["stopped_by_budget"] for _, m in out.values())
+
+
+# --- provider prices and the cost index (ruling R19) ---
+
+
+def test_prices_recorded_and_cost_index_per_record():
+    srv = FakeOpenAI(echo_pin=True, cost=0.01, prompt_tokens=100)
+    recs, meta = go("RR-P", [(0.0, session("a", n_turns=3))], srv)
+    assert srv.endpoints_calls == ["vendor/big-model"]
+    assert meta["prices"] == {
+        "alpha": {"prompt": pytest.approx(1e-6), "cache_read": pytest.approx(1e-7)},
+        "beta": {"prompt": pytest.approx(2e-6), "cache_read": pytest.approx(5e-7)},
+        "gamma": {"prompt": pytest.approx(4e-6), "cache_read": None},
+    }
+    price = {0: 1e-6, 1: 2e-6, 2: 4e-6}
+    for r in recs:
+        assert r.cost_index == pytest.approx(0.01 / (100 * price[r.replica]))
+
+
+def test_cost_index_of_or_arms_uses_the_serving_provider():
+    s = [(0.0, session("a", n_turns=1))]
+    (r,), _ = go("OR", s, FakeOpenAI(provider="Beta", cost=0.02, prompt_tokens=200))
+    assert r.cost_index == pytest.approx(0.02 / (200 * 2e-6))
+    (r,), _ = go("OR", s, FakeOpenAI(provider="Unknown-Co", cost=0.02))
+    assert r.cost_usd == pytest.approx(0.02) and r.cost_index is None
+    (r,), _ = go("OR", s, FakeOpenAI(provider="Beta", status=500))
+    assert r.cost_index is None
+
+
+@pytest.mark.parametrize(
+    "server",
+    [
+        dict(endpoints_status=500),
+        dict(prices={"Alpha": (1e-6, 1e-7), "Beta": (2e-6, None)}),  # gamma not listed
+        dict(prices={"Alpha": (None, 1e-7), "Beta": (2e-6, None), "Gamma": (1e-6, None)}),
+    ],
+)
+def test_unreadable_prices_refuse_to_start(server):
+    from kvbench.drive_openrouter import PriceReadError
+
+    srv = FakeOpenAI(echo_pin=True, cost=0.01, **server)
+    with pytest.raises(PriceReadError):
+        go("RR-P", [(0.0, session("a"))], srv)
+    assert srv.requests == []
+
+
+def test_cli_refuses_when_prices_cannot_be_read(tmp_path, served, monkeypatch, capsys):
+    monkeypatch.setenv("OPENROUTER_API_KEY", SECRET)
+    served.endpoints_status = 404
+    argv = ["run-openrouter", "--arms", "RR-P", "--base-url", served.url + "/api/v1"]
+    assert cli.main(argv + cli_setup(tmp_path)) == 1
+    err = capsys.readouterr().err
+    assert "price" in err and SECRET not in err
+    assert served.requests == [] and not (tmp_path / "res" / "v1" / "part3").exists()

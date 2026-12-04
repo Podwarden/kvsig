@@ -5,7 +5,7 @@ import time
 import pytest
 from fake_openai import FakeOpenAI
 from kvbench import cli
-from kvbench.drive_vllm import ResetError, run_vllm
+from kvbench.drive_vllm import WARMUP_TEXT, ResetError, run_vllm
 from kvbench.policies import make
 from kvbench.workload import Session, Turn
 from kvsig import TEST_KEY
@@ -256,8 +256,12 @@ def test_cli_run_vllm_writes_jsonl(tmp_path, monkeypatch, capsys):
     assert rows[0]["setting"]["route_timing"] == "measured"
     assert "127.0.0.1" not in json.dumps(rows)
     assert "errors: none" in capsys.readouterr().out
-    assert servers[0].requests[0]["max_tokens"] == 4
-    assert servers[0].reset_calls == 2  # once per policy run
+    # warm-up first: one request per endpoint, then a reset, before the first policy
+    assert all(srv.requests[0]["messages"][0]["content"] == WARMUP_TEXT for srv in servers)
+    assert servers[0].requests[1]["max_tokens"] == 4
+    assert servers[0].reset_calls == 3  # after the warm-up, then once per policy run
+    assert rows[0]["setting"]["policy_order"] == ["RR", "LL"]
+    assert rows[0]["setting"]["warmup"] is True
 
 
 def test_cli_error_breakdown(tmp_path, monkeypatch, capsys):
@@ -272,14 +276,15 @@ def test_cli_error_breakdown(tmp_path, monkeypatch, capsys):
     work.mkdir(parents=True)
     write_workload(work / "workload.jsonl", [session("a", 2)])
     monkeypatch.setattr(cli, "Tokenizer", lambda *a: WordTok())
-    srv = FakeOpenAI(status=429)
+    srv = FakeOpenAI(status=429, ok_first=1)  # the warm-up succeeds, every request after is 429
 
     async def go():
         async with srv:
             return await asyncio.to_thread(
                 cli.main,
                 ["run-vllm", "--config", str(cfg_path), "--results-dir", str(tmp_path / "res"),
-                 "--endpoints", srv.url, "--served-model", "m", "--policies", "RR"],
+                 "--endpoints", srv.url, "--served-model", "m", "--policies", "RR",
+                 "--out-subdir", "part2-rehearsal"],
             )  # fmt: skip
 
     assert asyncio.run(go()) == 0
@@ -341,3 +346,61 @@ def test_tok_live_tokenizes_once_off_the_loop_and_times_both_steps():
 def test_non_token_policies_do_not_count_tokenize_time():
     (r,) = run([FakeOpenAI()], rr(1), [(0.0, session("a", 1))])
     assert r.tokenize_us is None and r.match_us is None
+
+
+def _cli_run(tmp_path, monkeypatch, n_endpoints, extra=(), warm_status=None):
+    cfg = json.loads(open(cli.DEFAULT_CONFIG).read())
+    cfg.update(CFG)
+    cfg["rate_per_s"] = {"low": 50.0, "high": 50.0}
+    cfg_path = tmp_path / "t.json"
+    cfg_path.write_text(json.dumps(cfg))
+    from kvbench.workload import write_workload
+
+    work = tmp_path / "res" / "t"
+    work.mkdir(parents=True, exist_ok=True)
+    write_workload(work / "workload.jsonl", [session("a", 2)])
+    monkeypatch.setattr(cli, "Tokenizer", lambda *a: WordTok())
+    servers = [FakeOpenAI(status=warm_status) for _ in range(n_endpoints)]
+
+    async def go():
+        for srv in servers:
+            await srv.__aenter__()
+        try:
+            return await asyncio.to_thread(
+                cli.main,
+                ["run-vllm", "--config", str(cfg_path), "--results-dir", str(tmp_path / "res"),
+                 "--endpoints", ",".join(srv.url for srv in servers), "--served-model", "m",
+                 "--policies", "RR,KC", *extra],
+            )  # fmt: skip
+        finally:
+            for srv in servers:
+                await srv.__aexit__(None, None, None)
+
+    return asyncio.run(go()), servers, work
+
+
+def test_cli_part2_default_only_with_the_committed_replica_count(tmp_path, monkeypatch, capsys):
+    code, servers, work = _cli_run(tmp_path, monkeypatch, 2)  # committed: 4 replicas
+    assert code == 2 and all(not srv.requests for srv in servers)
+    assert "--out-subdir" in capsys.readouterr().err and not (work / "part2").exists()
+    code, servers, work = _cli_run(tmp_path, monkeypatch, 2, ["--out-subdir", "part2"])
+    assert code == 2 and not (work / "part2").exists()  # explicit part2 with 2 replicas: refused
+    code, servers, work = _cli_run(tmp_path, monkeypatch, 4)
+    assert code == 0 and sorted(p.name for p in (work / "part2").glob("*")) == [
+        "KC.jsonl",
+        "RR.jsonl",
+    ]
+    row = json.loads((work / "part2" / "KC.jsonl").read_text().splitlines()[0])
+    assert row["setting"]["replicas"] == 4 and row["setting"]["policy_order"] == ["RR", "KC"]
+
+
+def test_cli_rehearsal_subdir_with_fewer_replicas(tmp_path, monkeypatch):
+    code, _, work = _cli_run(tmp_path, monkeypatch, 2, ["--out-subdir", "part2-rehearsal"])
+    assert code == 0 and (work / "part2-rehearsal" / "RR.jsonl").exists()
+
+
+def test_cli_failed_warmup_aborts_before_any_policy(tmp_path, monkeypatch, capsys):
+    code, servers, work = _cli_run(tmp_path, monkeypatch, 4, warm_status=500)
+    assert code == 1 and "warm-up" in capsys.readouterr().err
+    assert sum(len(srv.requests) for srv in servers) == 1  # the first warm-up only
+    assert not (work / "part2").exists()
