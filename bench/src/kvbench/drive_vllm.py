@@ -1,0 +1,291 @@
+"""Part 2 driver: replay the workload against real vLLM replicas, acting as the router.
+
+The replay rules are the simulator's: sessions start at the `schedule` times and turn
+k+1 is sent at turn k's response end plus the pre-drawn gap for (session, turn), all in
+wall-clock seconds from the run start. `load` handed to the policy is the number of
+requests in flight per endpoint (sent, response not finished).
+
+`drive_sessions` is the reusable scheduler: it knows nothing about HTTP and takes a
+`send(body, replica) -> Outcome` coroutine, so the OpenRouter driver can reuse it.
+
+TTFT choice: the time from send to the first streamed chunk whose delta carries
+non-empty `content`. If the stream never carries content but does carry a non-empty
+reasoning/tool-call delta, the first such chunk is used instead (a model that emits only
+those still has a first token). The role-only first chunk vLLM emits never counts.
+A 200 stream with neither is recorded with `error="no_output"`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from kvbench.policies import Policy, Request
+from kvbench.sim import Record, draw_gaps
+from kvbench.workload import Session, gap_sampler
+
+PART = "part2"
+DEFAULT_TIMEOUT_S = 600.0
+RESET_TIMEOUT_S = 60.0
+
+
+class ResetError(RuntimeError):
+    """`/reset_prefix_cache` failed on an endpoint: results without a cold cache are invalid."""
+
+
+@dataclass
+class Outcome:
+    """What one request came to. `error` set means ttft/cached are None."""
+
+    ttft_s: float | None = None
+    cached_tokens: int | None = None
+    prompt_tokens: int | None = None  # None: keep the tokenizer's count
+    error: str | None = None
+    cost_usd: float | None = None
+
+
+Send = Callable[[dict, int], Awaitable[Outcome]]
+
+
+async def drive_sessions(
+    sessions_at: list[tuple[float, Session]],
+    gaps: list[list[float]],
+    policy: Policy,
+    n_replicas: int,
+    send: Send,
+    *,
+    count_tokens: Callable[[dict], int],
+    max_prompt_tokens: int,
+    part: str = PART,
+    clock: Callable[[], float] = time.monotonic,
+) -> list[Record]:
+    """Run every session concurrently on the wall clock; records come back in send order.
+
+    Never raises for a per-request failure: `send` errors, a policy that raises and a
+    tokenizer that raises all become records with `error` set, and the session goes on
+    with its next turn after the gap. Turns over `max_prompt_tokens` are never sent.
+    """
+    t0 = clock()
+    in_flight = [0] * n_replicas
+    records: list[Record | None] = []
+
+    async def one_turn(sess: Session, k: int) -> None:
+        body = sess.turns[k].body
+        slot = len(records)
+        records.append(None)
+
+        def fail(error: str, replica: int = -1, tokens: int = 0, **kw: Any) -> None:
+            records[slot] = Record(
+                part=part,
+                policy=policy.name,
+                session=sess.id,
+                turn=k,
+                replica=replica,
+                prompt_tokens=tokens,
+                cached_tokens=None,
+                ttft_s=None,
+                reason=kw.get("reason", "policy"),
+                route_us=kw.get("route_us", 0.0),
+                error=error,
+            )
+
+        try:
+            tokens = await asyncio.to_thread(count_tokens, body)
+        except Exception as exc:  # noqa: BLE001 - one odd body must not abort the run
+            fail(f"count_tokens:{type(exc).__name__}")
+            return
+        if tokens > max_prompt_tokens:
+            fail("over_limit", tokens=tokens)
+            return
+        try:
+            req = Request(body, sess.id, k)
+            d = policy.choose(req, list(in_flight))
+            if not 0 <= d.replica < n_replicas:
+                raise ValueError(f"replica {d.replica} of {n_replicas}")
+            policy.served(req, d.replica)
+        except Exception as exc:  # noqa: BLE001
+            fail(f"policy:{type(exc).__name__}", tokens=tokens)
+            return
+        in_flight[d.replica] += 1
+        try:
+            out = await send(body, d.replica)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - `send` should not raise; if it does, record it
+            out = Outcome(error=type(exc).__name__)
+        finally:
+            in_flight[d.replica] -= 1
+        failed = out.error is not None
+        records[slot] = Record(
+            part=part,
+            policy=policy.name,
+            session=sess.id,
+            turn=k,
+            replica=d.replica,
+            prompt_tokens=out.prompt_tokens if out.prompt_tokens is not None else tokens,
+            cached_tokens=None if failed else out.cached_tokens,
+            ttft_s=None if failed else out.ttft_s,
+            reason=d.reason,
+            route_us=d.route_us,
+            error=out.error,
+            cost_usd=out.cost_usd,
+        )
+
+    async def one_session(pos: int, start: float, sess: Session) -> None:
+        wait = start - (clock() - t0)
+        if wait > 0:
+            await asyncio.sleep(wait)
+        for k in range(len(sess.turns)):
+            await one_turn(sess, k)
+            if k + 1 < len(sess.turns):
+                await asyncio.sleep(gaps[pos][k])
+
+    async with asyncio.TaskGroup() as tg:
+        for pos, (start, sess) in enumerate(sessions_at):
+            if sess.turns:
+                tg.create_task(one_session(pos, start, sess))
+    return [r for r in records if r is not None]
+
+
+async def reset_caches(client: httpx.AsyncClient, endpoints: list[str]) -> None:
+    for i, e in enumerate(endpoints):
+        try:
+            resp = await client.post(f"{e}/reset_prefix_cache", timeout=RESET_TIMEOUT_S)
+            ok = resp.is_success
+            why = f"HTTP {resp.status_code}"
+        except Exception as exc:  # noqa: BLE001
+            ok, why = False, type(exc).__name__
+        if not ok:
+            raise ResetError(
+                f"POST /reset_prefix_cache failed on endpoint {i} ({why}); "
+                "results without a cache reset are invalid (is VLLM_SERVER_DEV_MODE=1 set?)"
+            )
+
+
+def _first_token_kind(chunk: dict) -> str | None:
+    """'content' or 'other' if this chunk carries a first-token candidate, else None."""
+    for choice in chunk.get("choices") or []:
+        delta = choice.get("delta") or {}
+        if delta.get("content"):
+            return "content"
+        if any(delta.get(k) for k in ("reasoning_content", "reasoning", "tool_calls")):
+            return "other"
+    return None
+
+
+async def _stream_request(
+    client: httpx.AsyncClient, url: str, payload: dict, clock: Callable[[], float]
+) -> Outcome:
+    t_send = clock()
+    t_content = t_other = None
+    usage = None
+    async with client.stream("POST", url, json=payload) as resp:
+        if resp.status_code != 200:
+            await resp.aread()
+            return Outcome(error=str(resp.status_code))
+        async for line in resp.aiter_lines():
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if data == "[DONE]":
+                break
+            try:
+                chunk = json.loads(data)
+            except ValueError:
+                continue
+            if not isinstance(chunk, dict):
+                continue
+            if chunk.get("error"):
+                return Outcome(error="stream_error")
+            if chunk.get("usage"):
+                usage = chunk["usage"]
+            kind = _first_token_kind(chunk)
+            if kind == "content" and t_content is None:
+                t_content = clock()
+            elif kind == "other" and t_other is None:
+                t_other = clock()
+    t_first = t_content if t_content is not None else t_other
+    cached = prompt = None
+    if isinstance(usage, dict):
+        prompt = usage.get("prompt_tokens")
+        details = usage.get("prompt_tokens_details")
+        if isinstance(details, dict):
+            cached = details.get("cached_tokens")
+    return Outcome(
+        ttft_s=None if t_first is None else t_first - t_send,
+        cached_tokens=cached,
+        prompt_tokens=prompt,
+        error=None if t_first is not None else "no_output",
+    )
+
+
+async def run_vllm(
+    endpoints: list[str],
+    policy: Policy,
+    sessions_at: list[tuple[float, Session]],
+    cfg: dict,
+    *,
+    tok,
+    served_model: str,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    gaps: list[list[float]] | None = None,
+    skip_reset: bool = False,
+    client: httpx.AsyncClient | None = None,
+) -> list[Record]:
+    """One policy over the replicas: reset every prefix cache, then replay and record.
+
+    `cfg` supplies `fixed_output_tokens`, `max_prompt_tokens`, and (unless `gaps` is
+    given) `gap` and `seed` for the same pre-drawn gaps the simulator uses. `tok` needs
+    `prompt_tokens(body)`. Raises `ResetError` if a cache reset fails; nothing else.
+    """
+    own = client is None
+    if client is None:
+        client = httpx.AsyncClient(
+            # the whole-request limit is the asyncio timeout below, not a per-read one
+            timeout=httpx.Timeout(None, connect=30.0),
+            limits=httpx.Limits(max_connections=None, max_keepalive_connections=64),
+        )
+    try:
+        if not skip_reset:
+            await reset_caches(client, endpoints)
+        policy.reset()
+        if gaps is None:
+            gaps = draw_gaps(
+                sessions_at, gap_sampler(cfg["gap"]["mu"], cfg["gap"]["sigma"], cfg["seed"])
+            )
+
+        async def send(body: dict, replica: int) -> Outcome:
+            payload = {
+                **body,
+                "model": served_model,
+                "stream": True,
+                "stream_options": {"include_usage": True},
+                "max_tokens": cfg["fixed_output_tokens"],
+                "ignore_eos": True,
+                "temperature": 0,
+            }
+            url = f"{endpoints[replica]}/v1/chat/completions"
+            try:
+                async with asyncio.timeout(timeout_s):
+                    return await _stream_request(client, url, payload, time.monotonic)
+            except Exception as exc:  # noqa: BLE001 - a failed request is a record, never a crash
+                return Outcome(error=type(exc).__name__)
+
+        return await drive_sessions(
+            sessions_at,
+            gaps,
+            policy,
+            len(endpoints),
+            send,
+            count_tokens=lambda body: len(tok.prompt_tokens(body)),
+            max_prompt_tokens=cfg["max_prompt_tokens"],
+        )
+    finally:
+        if own:
+            await client.aclose()

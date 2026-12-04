@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import multiprocessing
 import os
@@ -15,6 +16,7 @@ from pathlib import Path
 import kvsig
 
 from kvbench import datasets
+from kvbench.drive_vllm import DEFAULT_TIMEOUT_S, ResetError, run_vllm
 from kvbench.metrics import bar, summarize
 from kvbench.policies import make
 from kvbench.sim import Record, SimSettings, simulate
@@ -374,6 +376,81 @@ def _add_report(p: argparse.ArgumentParser) -> None:
     p.add_argument("--provisional", action="store_true", help="read results/<config>/provisional")
 
 
+# --- run-vllm ---------------------------------------------------------------------------------
+
+VLLM_POLICIES = ("RR", "LL", "KC", "KP", "TOK")
+
+
+def cmd_run_vllm(args: argparse.Namespace) -> int:
+    """Part 2: every policy over real vLLM replicas, same schedule and gaps as the simulator."""
+    cfg = load_config(args.config)
+    if args.fixed_output_tokens is not None:
+        cfg = {**cfg, "fixed_output_tokens": args.fixed_output_tokens}
+    endpoints = [e.strip().rstrip("/") for e in args.endpoints.split(",") if e.strip()]
+    names = [n.strip() for n in args.policies.split(",") if n.strip()]
+    bad = [n for n in names if n not in POLICIES]
+    if not endpoints or bad or not names:
+        print(f"need --endpoints and --policies from {POLICIES} (bad: {bad})", file=sys.stderr)
+        return 2
+    work = results_dir(args)
+    sessions = read_workload(Path(args.workload) if args.workload else work / "workload.jsonl")
+    if args.sessions is not None:
+        sessions = sessions[: args.sessions]
+    tok = Tokenizer(cfg["tokenizer"]["id"], cfg["tokenizer"]["revision"])
+    committed = cfg["committed"]
+    at = schedule(sessions, rate_per_s=cfg["rate_per_s"][committed["rate"]], seed=cfg["seed"])
+    setting = {
+        **committed,
+        "replicas": len(endpoints),  # endpoints themselves are never written
+        "route_timing": "measured",
+        "served_model": args.served_model,
+        "fixed_output_tokens": cfg["fixed_output_tokens"],
+        "timeout_s": args.timeout,
+        "sessions": len(sessions),
+    }
+    out = work / args.out_subdir
+    status = 0
+    for name in names:
+        policy = make(
+            name, len(endpoints), guard=committed["guard"], key=kvsig.TEST_KEY, tokenizer=tok
+        )
+        try:
+            records = asyncio.run(
+                run_vllm(
+                    endpoints,
+                    policy,
+                    at,
+                    cfg,
+                    tok=tok,
+                    served_model=args.served_model,
+                    timeout_s=args.timeout,
+                )
+            )
+        except ResetError as exc:
+            print(f"{name}: aborted: {exc}", file=sys.stderr)
+            status = 1
+            continue
+        except Exception as exc:  # noqa: BLE001 - keep going: the window is fixed
+            print(f"{name}: aborted: {type(exc).__name__}: {exc}", file=sys.stderr)
+            status = 1
+            continue
+        _write_jsonl(out / f"{name}.jsonl", ({**asdict(r), "setting": setting} for r in records))
+        errors = sum(r.error is not None for r in records)
+        print(f"{name}: {len(records)} records, {errors} errors", flush=True)
+    return status
+
+
+def _add_run_vllm(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--endpoints", required=True, help="comma-separated vLLM base URLs")
+    p.add_argument("--served-model", required=True, help="model name the servers serve")
+    p.add_argument("--policies", default=",".join(VLLM_POLICIES))
+    p.add_argument("--sessions", type=int, help="use only the first N sessions (rehearsals)")
+    p.add_argument("--fixed-output-tokens", type=int, help="override cfg fixed_output_tokens")
+    p.add_argument("--out-subdir", default="part2", help="under results/<config>/")
+    p.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S, help="seconds per request")
+    p.add_argument("--workload", help="workload.jsonl (default: results/<config>/workload.jsonl)")
+
+
 # --- registry ---------------------------------------------------------------------------------
 
 COMMANDS: dict[str, tuple[Callable, Callable | None, str]] = {}
@@ -385,6 +462,7 @@ def register(name: str, run: Callable, configure: Callable | None = None, help: 
 
 register("build-workload", cmd_build_workload, _add_build_workload, "select and write sessions")
 register("sim", cmd_sim, _add_sim, "run the simulator sweep")
+register("run-vllm", cmd_run_vllm, _add_run_vllm, "part 2: replay against vLLM replicas")
 register("report", cmd_report, _add_report, "summaries and bar verdict")
 
 

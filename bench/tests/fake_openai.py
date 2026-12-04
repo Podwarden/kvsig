@@ -1,0 +1,96 @@
+"""A local stand-in for a vLLM OpenAI server: streams a fixed reply, counts resets.
+
+One instance is one endpoint. Switches are plain attributes, changeable mid-test.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+from aiohttp import web
+
+
+class FakeOpenAI:
+    def __init__(
+        self,
+        *,
+        reply: tuple[str, ...] = ("Hel", "lo", "!"),
+        prompt_tokens: int = 100,
+        cached_tokens: int | None = 48,
+        status: int | None = None,  # answer completions with this HTTP status
+        no_usage: bool = False,  # omit the final usage chunk
+        no_details: bool = False,  # usage without prompt_tokens_details
+        delay: float = 0.0,  # sleep before answering (timeouts)
+        first_chunk_delay: float = 0.0,  # sleep before the first content chunk
+        reasoning_only: bool = False,  # emit reasoning deltas instead of content
+        reset_status: int = 200,
+    ):
+        self.reply = reply
+        self.prompt_tokens = prompt_tokens
+        self.cached_tokens = cached_tokens
+        self.status = status
+        self.no_usage = no_usage
+        self.no_details = no_details
+        self.delay = delay
+        self.first_chunk_delay = first_chunk_delay
+        self.reasoning_only = reasoning_only
+        self.reset_status = reset_status
+        self.reset_calls = 0
+        self.requests: list[dict] = []
+        self.url = ""
+        self._runner: web.AppRunner | None = None
+
+    async def __aenter__(self) -> FakeOpenAI:
+        app = web.Application()
+        app.router.add_post("/v1/chat/completions", self._completions)
+        app.router.add_post("/reset_prefix_cache", self._reset)
+        self._runner = web.AppRunner(app)
+        await self._runner.setup()
+        site = web.TCPSite(self._runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]  # type: ignore[union-attr]
+        self.url = f"http://127.0.0.1:{port}"
+        return self
+
+    async def __aexit__(self, *exc) -> None:
+        assert self._runner is not None
+        await self._runner.cleanup()
+
+    async def _reset(self, request: web.Request) -> web.Response:
+        self.reset_calls += 1
+        return web.Response(status=self.reset_status)
+
+    async def _completions(self, request: web.Request) -> web.StreamResponse:
+        self.requests.append(await request.json())
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        if self.status is not None:
+            return web.json_response({"error": "forced"}, status=self.status)
+        resp = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+        await resp.prepare(request)
+
+        async def send(obj) -> None:
+            data = obj if isinstance(obj, str) else json.dumps(obj)
+            await resp.write(f"data: {data}\n\n".encode())
+
+        def chunk(delta: dict) -> dict:
+            return {"choices": [{"index": 0, "delta": delta, "finish_reason": None}]}
+
+        await send(chunk({"role": "assistant", "content": ""}))  # role chunk: not a token
+        if self.first_chunk_delay:
+            await asyncio.sleep(self.first_chunk_delay)
+        key = "reasoning_content" if self.reasoning_only else "content"
+        for piece in self.reply:
+            await send(chunk({key: piece}))
+        await send(
+            {"choices": [{"index": 0, "delta": {}, "finish_reason": "length"}]},
+        )
+        if not self.no_usage:
+            usage: dict = {"prompt_tokens": self.prompt_tokens, "completion_tokens": 3}
+            if not self.no_details:
+                usage["prompt_tokens_details"] = {"cached_tokens": self.cached_tokens}
+            await send({"choices": [], "usage": usage})
+        await send("[DONE]")
+        await resp.write_eof()
+        return resp
