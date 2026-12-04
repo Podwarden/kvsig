@@ -1,4 +1,5 @@
-//! Runs every vector of vectors/v1 against the Rust core, with no Python.
+//! Runs every vector of vectors/v1, and of the component-id extension set
+//! vectors/v1-components (decision 0006), against the Rust core, with no Python.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -41,8 +42,10 @@ fn read(p: &std::path::Path) -> Value {
     serde::Deserialize::deserialize(&mut de).unwrap()
 }
 
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/v1")
+fn vectors_dir(set: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../vectors")
+        .join(set)
 }
 
 fn body(v: &Value) -> Json {
@@ -71,7 +74,22 @@ fn loose_form(c: &kvsig_core::Canon, p: &Profile) -> Vec<u8> {
 
 #[test]
 fn all_vectors() {
+    run_set("v1", false, 232);
+}
+
+#[test]
+fn component_vectors() {
+    run_set("v1-components", true, 23);
+}
+
+fn run_set(set: &str, components: bool, expect_count: usize) {
+    let root = || vectors_dir(set);
     let man: Value = read(&root().join("manifest.json"));
+    assert_eq!(
+        man["extension"].as_str() == Some("components"),
+        components,
+        "manifest extension of {set}"
+    );
     let keys = man["keys"].as_array().unwrap().clone();
     let profile = Arc::new(Profile::loose_v1());
     let mut n = 0;
@@ -119,7 +137,7 @@ fn all_vectors() {
                 .to_hex();
             let want = &exp["keys"][epoch.to_string()];
             let list = |x: &[String]| serde_json::json!(x);
-            let checks = [
+            let mut checks = vec![
                 ("head", serde_json::json!(out.head)),
                 ("sys", serde_json::json!(out.sys)),
                 ("tools", serde_json::json!(out.tools)),
@@ -132,6 +150,37 @@ fn all_vectors() {
                 ("loose_nodes", list(&out.loose_nodes)),
                 ("conv", serde_json::json!(out.conv)),
             ];
+            if components {
+                // The cache-hit path reads the component ids back from the head
+                // entry: a first call fills it, the second must agree.
+                let cache = kvsig_core::IdCache::new(1024);
+                for round in 0..2 {
+                    let cached = ids_of(&c, &km, &scope, Some(cache.clone()), profile.clone())
+                        .unwrap()
+                        .to_hex();
+                    if (
+                        &cached.tool_ids,
+                        &cached.loose_tool_ids,
+                        &cached.sys_parts,
+                        &cached.loose_sys_parts,
+                        &cached.head,
+                    ) != (
+                        &out.tool_ids,
+                        &out.loose_tool_ids,
+                        &out.sys_parts,
+                        &out.loose_sys_parts,
+                        &out.head,
+                    ) {
+                        failures.push(format!("{id}: epoch {epoch} cached round {round} differs"));
+                    }
+                }
+                checks.extend([
+                    ("tool_ids", list(&out.tool_ids)),
+                    ("loose_tool_ids", list(&out.loose_tool_ids)),
+                    ("sys_parts", serde_json::json!(out.sys_parts)),
+                    ("loose_sys_parts", serde_json::json!(out.loose_sys_parts)),
+                ]);
+            }
             for (name, got) in checks {
                 if got != want[name] {
                     failures.push(format!(
@@ -181,5 +230,5 @@ fn all_vectors() {
         n,
         failures.join("\n")
     );
-    assert_eq!(n, 232);
+    assert_eq!(n, expect_count);
 }

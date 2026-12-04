@@ -21,7 +21,8 @@ pip install 'kvsig[native]'     # or: pip install kvsig kvsig-native
 | `kvsig.IMPL` | `"python"` or `"native"`: the backend in use |
 
 `Ids`, `Canon` and `Message` stay Python dataclasses and are the only public
-surface. `Keys` and `KeyRing` stay in Python; the hot path is native:
+surface. `Ids` includes the component ids of decision 0006 (`tool_ids`,
+`sys_parts` and their loose forms), computed in Rust like the rest. `Keys` and `KeyRing` stay in Python; the hot path is native:
 `canonicalize`, `canonicalize_reply`, `ids`, `message_id`, the loose profiles,
 the CBOR encoder, canonical JSON text, and `IdCache`. The GIL is released while
 the core computes (hashing, loose forms, encoding). A custom `IdCache`

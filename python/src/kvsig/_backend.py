@@ -13,7 +13,8 @@ import warnings
 from types import ModuleType
 
 #: The version of the interface between this package and ``kvsig_native``.
-NATIVE_ABI = 1
+#: 2: ``Ids`` gained the component ids of decision 0006.
+NATIVE_ABI = 2
 
 ENV_VAR = "KVSIG_IMPL"
 _CHOICES = ("python", "native", "auto")

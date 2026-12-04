@@ -41,8 +41,11 @@ vector set, `vectors/v1-components` (23 vectors, manifest
 `"extension": "components"`), which the conformance runner runs only for an
 adapter that declares the `components` extension. `xcheck.py` re-derives them
 independently. Component ids are for identity and diagnostics, not prefix-cache
-keys. The Rust core returns them too (`kvsig-native`); `@kvsig/core` does
-not yet.
+keys. The Rust core returns them too: `kvsig-native` passes
+`vectors/v1-components` in pure Rust and through the conformance runner, and
+its native interface version goes to 2 (`NATIVE_ABI` / `ABI`), so a `kvsig`
+with component ids never loads a `kvsig_native` without them. `@kvsig/core`
+does not return them yet.
 
 ### @kvsig/core 0.1.0 (TypeScript, draft 0.1 of `kvsig/1`)
 

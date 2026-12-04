@@ -20,7 +20,7 @@ use pyo3::types::{PyBool, PyBytes, PyDict, PyFloat, PyInt, PyList, PyString, PyT
 pyo3::create_exception!(kvsig_native, TooDeepError, PyValueError);
 
 /// Version of the interface between `kvsig` and this module.
-const ABI: u32 = 1;
+const ABI: u32 = 2;
 
 /// Containers deeper than this become a marker: no dump accepts them anyway
 /// (the dump limit is 128 below the value dumped, which sits a few levels down).
@@ -557,21 +557,43 @@ fn hex_tuple<'py>(py: Python<'py>, v: &[kvsig_core::ids::Id]) -> PyResult<Bound<
     PyTuple::new(py, items)
 }
 
+/// A tuple of tuples of hex ids (component ids per head message, decision 0006).
+fn hex_nested<'py>(
+    py: Python<'py>,
+    v: &[Vec<kvsig_core::ids::Id>],
+) -> PyResult<Bound<'py, PyTuple>> {
+    let items = v
+        .iter()
+        .map(|x| hex_tuple(py, x))
+        .collect::<PyResult<Vec<_>>>()?;
+    PyTuple::new(py, items)
+}
+
 fn build_ids(py: Python<'_>, out: &kvsig_core::IdsOut) -> PyResult<PyObject> {
-    let ids = cls(py, &IDS_CLS)?.call1((
-        out.epoch,
-        hex_str(py, &out.head),
-        hex_tuple(py, &out.msgs)?,
-        hex_tuple(py, &out.nodes)?,
-        hex_str(py, &out.loose_head),
-        hex_tuple(py, &out.loose_msgs)?,
-        hex_tuple(py, &out.loose_nodes)?,
-        out.conv.as_ref().map(|c| hex_str(py, c)),
-        hex_str(py, &out.sys),
-        hex_str(py, &out.tools),
-        hex_str(py, &out.loose_sys),
-        hex_str(py, &out.loose_tools),
-    ))?;
+    // Component ids (decision 0006) go by keyword: PyO3 converts tuples of at
+    // most 12 elements, and the names keep the call readable.
+    let kw = PyDict::new(py);
+    kw.set_item("tool_ids", hex_tuple(py, &out.tool_ids)?)?;
+    kw.set_item("loose_tool_ids", hex_tuple(py, &out.loose_tool_ids)?)?;
+    kw.set_item("sys_parts", hex_nested(py, &out.sys_parts)?)?;
+    kw.set_item("loose_sys_parts", hex_nested(py, &out.loose_sys_parts)?)?;
+    let ids = cls(py, &IDS_CLS)?.call(
+        (
+            out.epoch,
+            hex_str(py, &out.head),
+            hex_tuple(py, &out.msgs)?,
+            hex_tuple(py, &out.nodes)?,
+            hex_str(py, &out.loose_head),
+            hex_tuple(py, &out.loose_msgs)?,
+            hex_tuple(py, &out.loose_nodes)?,
+            out.conv.as_ref().map(|c| hex_str(py, c)),
+            hex_str(py, &out.sys),
+            hex_str(py, &out.tools),
+            hex_str(py, &out.loose_sys),
+            hex_str(py, &out.loose_tools),
+        ),
+        Some(&kw),
+    )?;
     Ok(ids.unbind())
 }
 

@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use sha2::{Digest, Sha256};
 use smallvec::SmallVec;
 
-use crate::cbor::{encode, encode_head_payload, encode_map1, V};
+use crate::cbor::{encode, encode_head_payload, encode_map1, encode_map_one, K, V};
 use crate::loose::{encode_loose_message, loose_head, loose_message, Profile};
 use crate::model::sha256;
 use crate::Error;
@@ -277,6 +277,13 @@ pub struct IdsOut {
     pub tools: Id,
     pub loose_sys: Id,
     pub loose_tools: Id,
+    /// Component ids (decision 0006): one per tool, in the order of `tools`.
+    pub tool_ids: Vec<Id>,
+    pub loose_tool_ids: Vec<Id>,
+    /// One list per head message, one id per part (one per Anthropic `system` block).
+    pub sys_parts: Vec<Vec<Id>>,
+    /// Follows the loose form, which drops parts that loosen to nothing.
+    pub loose_sys_parts: Vec<Vec<Id>>,
 }
 
 /// The ids as lowercase hex text (34 characters each).
@@ -294,6 +301,10 @@ pub struct IdsHex {
     pub tools: String,
     pub loose_sys: String,
     pub loose_tools: String,
+    pub tool_ids: Vec<String>,
+    pub loose_tool_ids: Vec<String>,
+    pub sys_parts: Vec<Vec<String>>,
+    pub loose_sys_parts: Vec<Vec<String>>,
 }
 
 impl IdsOut {
@@ -312,6 +323,10 @@ impl IdsOut {
             tools: hex(&self.tools),
             loose_sys: hex(&self.loose_sys),
             loose_tools: hex(&self.loose_tools),
+            tool_ids: hs(&self.tool_ids),
+            loose_tool_ids: hs(&self.loose_tool_ids),
+            sys_parts: self.sys_parts.iter().map(|x| hs(x)).collect(),
+            loose_sys_parts: self.loose_sys_parts.iter().map(|x| hs(x)).collect(),
         }
     }
 }
@@ -471,13 +486,15 @@ impl Pending {
                     &key.hasher(b"tools", &scope)?
                         .id(&[&encode_map1("tools", tv)?]),
                 );
+                components_into(&key, &scope, &lab, hv, tv, &lh, &lt, &mut b)?;
                 puts.push((ck_key(&ck, b"h", &head_id), b.clone()));
                 b
             }
         };
-        if hit.len() != 85 {
+        if hit.len() < 85 {
             return Err(Error::Value("corrupt cache entry".into()));
         }
+        let comp = split_components(&hit[85..])?;
         let part = |i: usize| -> Id {
             let mut id = [0u8; 17];
             id.copy_from_slice(&hit[i * 17..i * 17 + 17]);
@@ -558,8 +575,130 @@ impl Pending {
             tools: xtools,
             loose_sys: lsys,
             loose_tools: ltools,
+            tool_ids: comp.tool_ids,
+            loose_tool_ids: comp.loose_tool_ids,
+            sys_parts: comp.sys_parts,
+            loose_sys_parts: comp.loose_sys_parts,
         })
     }
+}
+
+/// Component ids (decision 0006), appended to the head cache entry after its
+/// five ids. The layout carries its own shape, because a cache hit has no head
+/// values to read it from: `u32` tool count, the exact then the loose tool ids,
+/// `u32` head message count, then per message a `u32` count and its exact part
+/// ids, a `u32` count and its loose part ids. Counts are big-endian.
+#[allow(clippy::too_many_arguments)]
+fn components_into(
+    key: &KeyMat,
+    scope: &[u8],
+    lab: &dyn Fn(&[u8]) -> Vec<u8>,
+    hv: &[V],
+    tv: &[V],
+    lh: &[V],
+    lt: &[V],
+    out: &mut CVal,
+) -> Result<(), Error> {
+    let h_tool = key.hasher(b"tool", scope)?;
+    let h_ltool = key.hasher(&lab(b"tool"), scope)?;
+    let h_part = key.hasher(b"part", scope)?;
+    let h_lpart = key.hasher(&lab(b"part"), scope)?;
+    let count = |n: usize, out: &mut CVal| -> Result<(), Error> {
+        let n = u32::try_from(n).map_err(|_| Error::Value("too many components".into()))?;
+        out.extend_from_slice(&n.to_be_bytes());
+        Ok(())
+    };
+    count(tv.len(), out)?;
+    for t in tv {
+        out.extend_from_slice(&h_tool.id(&[&encode_map_one("tool", t)?]));
+    }
+    for t in lt {
+        out.extend_from_slice(&h_ltool.id(&[&encode_map_one("tool", t)?]));
+    }
+    if lh.len() != hv.len() {
+        return Err(Error::Value("loose head length differs".into()));
+    }
+    count(hv.len(), out)?;
+    for (m, lm) in hv.iter().zip(lh) {
+        for (msg, h) in [(m, &h_part), (lm, &h_lpart)] {
+            let parts = match msg.get("parts") {
+                Some(V::List(p)) => p.as_slice(),
+                _ => &[],
+            };
+            count(parts.len(), out)?;
+            for p in parts {
+                out.extend_from_slice(&h.id(&[&encode(&one_part(msg, p))?]));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A head message reduced to one of its parts: role and name kept.
+fn one_part(m: &V, p: &V) -> V {
+    match m {
+        V::Map(entries) => V::Map(
+            entries
+                .iter()
+                .map(|(k, v)| {
+                    if k.eq_str("parts") {
+                        (K::St("parts"), V::List(vec![p.clone()]))
+                    } else {
+                        (k.clone(), v.clone())
+                    }
+                })
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+struct Components {
+    tool_ids: Vec<Id>,
+    loose_tool_ids: Vec<Id>,
+    sys_parts: Vec<Vec<Id>>,
+    loose_sys_parts: Vec<Vec<Id>>,
+}
+
+fn split_components(b: &[u8]) -> Result<Components, Error> {
+    let bad = || Error::Value("corrupt cache entry".into());
+    let mut pos = 0usize;
+    let count = |pos: &mut usize| -> Result<usize, Error> {
+        let s = b.get(*pos..*pos + 4).ok_or_else(bad)?;
+        *pos += 4;
+        Ok(u32::from_be_bytes([s[0], s[1], s[2], s[3]]) as usize)
+    };
+    let take = |pos: &mut usize, n: usize| -> Result<Vec<Id>, Error> {
+        let mut v = Vec::with_capacity(n);
+        for _ in 0..n {
+            let s = b.get(*pos..*pos + 17).ok_or_else(bad)?;
+            let mut id = [0u8; 17];
+            id.copy_from_slice(s);
+            v.push(id);
+            *pos += 17;
+        }
+        Ok(v)
+    };
+    let nt = count(&mut pos)?;
+    let tool_ids = take(&mut pos, nt)?;
+    let loose_tool_ids = take(&mut pos, nt)?;
+    let nh = count(&mut pos)?;
+    let (mut sys_parts, mut loose_sys_parts) = (Vec::new(), Vec::new());
+    for _ in 0..nh {
+        let n = count(&mut pos)?;
+        sys_parts.push(take(&mut pos, n)?);
+        let n = count(&mut pos)?;
+        loose_sys_parts.push(take(&mut pos, n)?);
+    }
+    if pos != b.len() {
+        return Err(bad());
+    }
+    Ok(Components {
+        tool_ids,
+        loose_tool_ids,
+        sys_parts,
+        loose_sys_parts,
+    })
 }
 
 /// The loose ids of many messages, spread over threads when there are enough
