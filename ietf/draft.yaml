@@ -1,0 +1,27 @@
+# Front matter for the Internet-Draft built from ../SPEC.md (see README.md).
+# An individual draft is named draft-<first author's surname>-kvsig.
+title: "Content-Derived Conversation Identifiers for LLM Chat APIs (kvsig/1)"
+abbrev: kvsig
+docname: draft-petrov-kvsig-00
+category: info
+submissiontype: IETF
+ipr: trust200902
+area: ART
+keyword:
+  - LLM
+  - conversation identifier
+  - HMAC
+  - CBOR
+  - session affinity
+stand_alone: yes
+pi: [toc, sortrefs, symrefs]
+venue:
+  type: ""
+  mail: ""
+  github: "Podwarden/kvsig"
+  latest: "https://kvsig.org/spec/"
+author:
+  - name: Ingvar Petrov
+    ins: I. Petrov
+    org: PodWarden
+    email: ip@podwarden.com

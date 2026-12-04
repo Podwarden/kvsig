@@ -1,0 +1,53 @@
+name: ietf
+
+# Builds the Internet-Draft from SPEC.md (ietf/README.md) and runs idnits.
+
+on:
+  pull_request:
+    paths: ["SPEC.md", "ietf/**", ".github/workflows/ietf.yml"]
+  push:
+    branches: [main]
+    paths: ["SPEC.md", "ietf/**", ".github/workflows/ietf.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    name: build the Internet-Draft and run idnits
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ietf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: gem install --no-document kramdown-rfc
+      - run: python -m pip install xml2rfc
+      - run: make
+      - name: idnits
+        shell: bash
+        run: |
+          set -o pipefail
+          make idnits | tee idnits.txt
+          # idnits exits 0 even when it reports errors: fail on any.
+          if grep -q 'nits of .* error severity' idnits.txt; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: internet-draft
+          path: |
+            ietf/build/*.txt
+            ietf/build/*.html
+            ietf/build/*.xml
+            ietf/idnits.txt
