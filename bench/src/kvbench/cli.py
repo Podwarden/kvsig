@@ -21,6 +21,7 @@ from kvbench.drive_vllm import DEFAULT_TIMEOUT_S, ResetError, run_vllm
 from kvbench.fit import fit_service_detail
 from kvbench.metrics import bar, summarize
 from kvbench.policies import make
+from kvbench.report import render_report
 from kvbench.sim import Record, SimSettings, simulate
 from kvbench.tokens import Tokenizer, TurnTable, fill_output_tokens
 from kvbench.workload import (
@@ -348,7 +349,9 @@ def cmd_fit(args: argparse.Namespace) -> int:
     except ValueError as exc:
         print(f"fit failed: {exc}", file=sys.stderr)
         return 1
-    print(f"a = {fit['a']:.6f} s   b = {fit['b']:.3e} s/token   R2(prefill) = {fit['r2_prefill']:.4f}")
+    print(
+        f"a = {fit['a']:.6f} s   b = {fit['b']:.3e} s/token   R2(prefill) = {fit['r2_prefill']:.4f}"
+    )
     print(f"c = {fit['c']:.6f} s/token   R2(decode) = {fit['r2_decode']:.4f}")
     print(f"prefill fit used: {fit['prefill_selection']}; decode records: {fit['decode_records']}")
     text = path.read_text()
@@ -389,41 +392,91 @@ def format_table(summary: dict[str, dict]) -> str:
     return "\n".join(lines)
 
 
+def _load_dir(d: Path) -> dict[str, tuple[list[Record], dict]]:
+    """`<d>/<name>.jsonl` -> records and setting, by file stem; {} if the directory is absent."""
+    return {p.stem: read_records_with_setting(p) for p in sorted(d.glob("*.jsonl"))}
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
     d = results_dir(args, provisional=args.provisional)
-    files = sorted((d / "part1").glob("*.jsonl"))
-    if not files:
-        print(f"no part1 results under {d}", file=sys.stderr)
-        return 1
-    report: dict = {"part1": {}}
-    for path in files:
-        records, setting = read_records_with_setting(path)
-        report["part1"][path.stem] = summarize(records, setting.get("replicas"))
+    # part 1: every sweep cell; the sweep's route_us skips tokenization for TOK, so it is dropped
+    cells: dict[str, tuple[dict, dict]] = {}
+    for name, (records, setting) in _load_dir(d / "part1").items():
+        summary = summarize(records, setting.get("replicas"))
         if setting.get("route_timing", "measured") != "measured":
-            # sweep route_us skips tokenization for TOK: only the timing pass is comparable
-            for s in report["part1"][path.stem].values():
+            for s in summary.values():
                 s["route_us_p50"] = None
+        cells[name] = (summary, setting)
     committed_name = cell_name(cfg["committed"])
-    timing = d / "part1-timing" / f"{committed_name}.jsonl"
-    if timing.exists() and committed_name in report["part1"]:
-        records, setting = read_records_with_setting(timing)
-        for name, t in summarize(records, setting.get("replicas")).items():
-            report["part1"][committed_name][name]["route_us_p50"] = t["route_us_p50"]
-    for name, summary in report["part1"].items():
-        print(f"== {name}\n{format_table(summary)}\n")
-    committed = report["part1"].get(committed_name)
-    report["bar"] = bar(None, None, committed, **cfg["bar"])
+    timing = None
+    timing_file = d / "part1-timing" / f"{committed_name}.jsonl"
+    if timing_file.exists():
+        records, setting = read_records_with_setting(timing_file)
+        timing = summarize(records, setting.get("replicas"))
+        if committed_name in cells:
+            for name, t in timing.items():
+                if name in cells[committed_name][0]:
+                    cells[committed_name][0][name]["route_us_p50"] = t["route_us_p50"]
+    report: dict = {"part1": {n: s for n, (s, _) in cells.items()}}
+
+    part2 = None
+    files2 = _load_dir(d / "part2")
+    if files2:
+        recs = [r for rs, _ in files2.values() for r in rs]
+        setting2 = next(iter(files2.values()))[1]
+        part2 = (summarize(recs, setting2.get("replicas")), setting2)
+        report["part2"] = part2[0]
+    part3 = None
+    files3 = _load_dir(d / "part3")
+    if files3:
+        part3 = {}
+        for recs, setting3 in files3.values():
+            for arm, s in summarize(recs).items():
+                part3[arm] = (s, setting3, [r.replica for r in recs if r.policy == arm])
+        report["part3"] = {a: v[0] for a, v in part3.items()}
+
+    committed = cells.get(committed_name)
+    report["bar"] = bar(
+        part2[0] if part2 else None,
+        {a: v[0] for a, v in part3.items()} if part3 else None,
+        committed[0] if committed else None,
+        **cfg["bar"],
+    )
+    for name, (summary, _) in cells.items():
+        print(f"== part1 {name}\n{format_table(summary)}\n")
     print("== bar")
     for k in ("part1", "part2", "part3"):
         print(f"{k}: {json.dumps(report['bar'][k])}")
     print(f"met: {report['bar']['met']}")
+    d.mkdir(parents=True, exist_ok=True)
     (d / "report.json").write_text(json.dumps(report, indent=2) + "\n")
-    return 0
+
+    out = Path(args.out) if args.out else None
+    if out is None and not args.provisional:
+        out = Path(f"REPORT-{Path(args.config).stem}.md")
+    if out is not None:
+        wl = d / "workload_summary.json"
+        out.write_text(
+            render_report(
+                config_name=Path(args.config).stem,
+                cfg=cfg,
+                verdict=report["bar"],
+                part1_cells=cells,
+                part1_timing=timing,
+                part2=part2,
+                part3=part3,
+                workload_counts=json.loads(wl.read_text()) if wl.exists() else None,
+                provisional=args.provisional,
+            )
+        )
+        print(f"wrote {out}")
+    return 0 if (cells or part2 or part3) else 1
 
 
 def _add_report(p: argparse.ArgumentParser) -> None:
     p.add_argument("--provisional", action="store_true", help="read results/<config>/provisional")
+    p.add_argument("--out", help="report path (default REPORT-<config>.md; none for --provisional)")
 
 
 # --- run-vllm ---------------------------------------------------------------------------------

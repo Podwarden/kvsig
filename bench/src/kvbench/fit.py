@@ -65,10 +65,7 @@ def fit_service_detail(records: list[Record], calibration: list[Record] | None =
     cal = [
         r
         for r in (records if calibration is None else calibration)
-        if r.error is None
-        and r.ttft_s is not None
-        and r.total_s is not None
-        and r.output_tokens
+        if r.error is None and r.ttft_s is not None and r.total_s is not None and r.output_tokens
     ]
     if not cal:
         raise ValueError("need calibration records with ttft_s, total_s and output_tokens")

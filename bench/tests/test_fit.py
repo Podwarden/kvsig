@@ -3,7 +3,6 @@ import random
 from pathlib import Path
 
 import pytest
-
 from kvbench import cli
 from kvbench.fit import fit_service
 from kvbench.sim import Record
@@ -30,7 +29,11 @@ def synthetic(seed=1):
     for i in range(50):
         prompt = rng.randint(5000, 20000)
         ttft = (A + B * prompt) * rng.uniform(0.98, 1.02)
-        calib.append(_rec("part2", "RR", prompt, 0, ttft, ttft + 256 * C * rng.uniform(0.98, 1.02), 256, 0, i))
+        calib.append(
+            _rec(
+                "part2", "RR", prompt, 0, ttft, ttft + 256 * C * rng.uniform(0.98, 1.02), 256, 0, i
+            )
+        )
     return recs, calib
 
 
