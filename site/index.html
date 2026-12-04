@@ -10,7 +10,7 @@
 <body>
 
 <p class="nav">
-<a href="/">Home</a> | <a href="/spec/">Specification</a> | <a href="#benefits">Who benefits</a> | <a href="#vectors">Test vectors</a> | <a href="#impl">Implementations</a> | <a href="#decisions">Decisions</a> | <a href="#participate">Participate</a> | <a href="https://github.com/Podwarden/kvsig">Source</a>
+<a href="/">Home</a> | <a href="/spec/">Specification</a> | <a href="#where">How it works</a> | <a href="#benefits">Who benefits</a> | <a href="#vectors">Test vectors</a> | <a href="#impl">Implementations</a> | <a href="#decisions">Decisions</a> | <a href="#participate">Participate</a> | <a href="https://github.com/Podwarden/kvsig">Source</a>
 </p>
 <hr>
 
@@ -81,6 +81,29 @@ gateway: conv = kvsig(body, key)
          route by conv</pre>
 </div>
 
+<h2 id="where">How it works: where kvsig runs</h2>
+<p>
+kvsig runs on the serving side, in the component that decides where a request goes or what it belongs to: a gateway, a router, a logging pipeline. It needs no change in the client and none in the inference engine.
+</p>
+<p class="center">
+<img class="figure" src="/routing.svg" width="640" height="380" alt="The client sends the whole conversation with every turn and no session header. The gateway or router computes conv = kvsig(body, key) and sends every turn of conversation 7f3a to replica A, which holds its prompt cache, so turn 2 finds its prefix and only the new turn is computed. Without an identifier, turn 2 can reach replica C, which has no cache for the conversation and computes the whole prompt again. Each engine finds cached blocks by hashing tokens, unchanged.">
+</p>
+<p class="caption">
+<strong>Figure 1.</strong> A deployment with three replicas. The router derives the conversation identifier from the request body and keeps every turn of conversation 7f3a on replica A, which already holds its prompt cache.
+</p>
+<p>
+<strong>Why the engine cannot do this alone.</strong> An inference engine never reads a kvsig identifier. vLLM, SGLang and llama.cpp each find a cached prefix by hashing the prompt's tokens, and that lookup is exact, but it can only find a cache on its own machine. With several replicas, a turn that reaches a different replica from the turn before misses the cache, and the whole prompt is computed again: for a coding agent, often tens of thousands of tokens. kvsig answers the question the engine cannot: which replica should get this request.
+</p>
+<p>
+<strong>Prefixes, not only conversations.</strong> kvsig also gives an identifier for each prefix of a conversation. A router that records which replica served which prefixes can send a branched conversation, or a new one that starts with the same system prompt and tools, to the replica that holds the longest matching prefix.
+</p>
+<p>
+<strong>One component is enough to start.</strong> A router alone gets cache affinity; a gateway alone gets conversations in its logs and usage records. Each further component that holds the same deployment key computes the same identifiers, so the gateway, the router and the logs agree on a conversation with no header passed between them.
+</p>
+<p>
+<strong>What the client does matter.</strong> Two things. Each request must carry the conversation so far, as OpenAI Chat Completions and Anthropic Messages requests do. A request that points at history kept by the server (OpenAI Responses with <code>previous_response_id</code>) gets message identifiers but no conversation identifier. And a client that rewrites earlier turns, for example with a timestamp in the system prompt or a compacted history, starts a new prefix; the loose profile absorbs common cases such as dates.
+</p>
+
 <h2 id="benefits">Who benefits</h2>
 <p>
 kvsig is useful wherever more than one component handles the same chat traffic and needs to know which requests belong together. Nothing changes in the client.
@@ -99,8 +122,8 @@ kvsig is useful wherever more than one component handles the same chat traffic a
 <td>Session affinity without a session header: each turn of a conversation can go to the replica that already holds its prompt cache, so more of the prompt is served from cache and the first token comes sooner.</td>
 </tr>
 <tr>
-<td>An inference server or KV-cache layer</td>
-<td>A stable key for the conversation and for each prefix of it, for decisions such as which cached prefixes to keep, offload or evict, and for per-conversation metrics.</td>
+<td>An inference engine or KV-cache layer</td>
+<td>Nothing to change for cache hits: the engine still finds cached blocks by hashing tokens, and kvsig gets the request to the replica that holds them. With an integration, which no engine has yet, the conversation and prefix identifiers could also inform which cached prefixes to keep while an agent waits on a tool, which to offload or evict, and what to report to the router, without the router having to tokenize. They are hints next to the token hashes, never a replacement: a loose match is not the same tokens.</td>
 </tr>
 <tr>
 <td>Logging, tracing or usage accounting</td>
@@ -130,7 +153,7 @@ kvsig is useful wherever more than one component handles the same chat traffic a
 
 <h2>Status of this work</h2>
 <p>
-This is a <strong>draft</strong>. The identifiers it produces are stable: the canonical bytes and identifiers pinned by test vector set <code>vectors/v1</code> do not change in any later release. The prose of the specification is not complete; until each section is written, the recorded decisions and the test vectors are normative. Version 1.0 will freeze the text after a period of use on real traffic and an outside review.
+This is a <strong>draft</strong>. The identifiers it produces are stable: the canonical bytes and identifiers pinned by test vector set <code>vectors/v1</code> do not change in any later release. The full text of the specification is written, with the questions it leaves open marked "Open issue"; where the text and the vectors disagree, the vectors win. It is also published as the Internet-Draft <code>draft-petrov-kvsig-00</code>. Version 1.0 will freeze the text after a period of use on real traffic and an outside review.
 </p>
 
 <h2>Contents</h2>
@@ -148,6 +171,8 @@ This is a <strong>draft</strong>. The identifiers it produces are stable: the ca
 
 <h2 id="news">1. What's new</h2>
 <dl>
+<dt>4 December 2026</dt>
+<dd>The full text of the specification, sections 1 to 17, checked against all 255 vectors by an independent re-derivation, and its Internet-Draft form <code>draft-petrov-kvsig-00</code>.</dd>
 <dt>4 December 2026</dt>
 <dd>kvsig.org opens. Rust core and drop-in accelerator <code>kvsig-native</code> 0.1.0, with <code>kvsig</code> 0.2.0 for Python, both on PyPI: <code>pip install 'kvsig[native]'</code>. Component identifiers proposed (decision 0006), with a separate vector set <code>vectors/v1-components</code> (23 vectors). No existing identifier changes.</dd>
 <dt>22 November 2026</dt>
@@ -173,8 +198,8 @@ This is a <strong>draft</strong>. The identifiers it produces are stable: the ca
 <tr>
 <td><a href="/spec/">The kvsig/1 specification</a></td>
 <td>draft 0.1</td>
-<td>Draft; outline</td>
-<td><a href="/spec/">HTML</a>, <a href="https://github.com/Podwarden/kvsig/blob/main/SPEC.md">Markdown</a></td>
+<td>Draft; full text, open issues marked</td>
+<td><a href="/spec/kvsig.html">HTML</a>, <a href="/spec/kvsig.txt">text</a>, <a href="https://github.com/Podwarden/kvsig/blob/main/SPEC.md">Markdown</a></td>
 </tr>
 <tr id="vectors">
 <td><a href="https://github.com/Podwarden/kvsig/tree/main/vectors">Test vectors <code>vectors/v1</code></a></td>
@@ -195,10 +220,10 @@ This is a <strong>draft</strong>. The identifiers it produces are stable: the ca
 <td><a href="https://github.com/Podwarden/kvsig/blob/main/docs/reading-the-ids.md">Markdown</a></td>
 </tr>
 <tr>
-<td><a href="/spec/#versioning">Versioning and compatibility</a></td>
+<td><a href="/spec/kvsig.html#section-12">Versioning and compatibility</a></td>
 <td>draft 0.1</td>
 <td>Normative</td>
-<td><a href="/spec/#versioning">HTML</a></td>
+<td><a href="/spec/kvsig.html#section-12">HTML</a></td>
 </tr>
 </tbody>
 </table>
@@ -262,7 +287,7 @@ if canon is not None:          # None means "no ids"
 
 <h2 id="scope">5. What kvsig is not</h2>
 <ul>
-<li>It is message-level identity, not token-block hashing for KV caches. kvsig says <em>which conversation</em>; an engine's block hashes say <em>which blocks</em>.</li>
+<li>It is message-level identity, not token-block hashing for KV caches. kvsig says <em>which conversation</em>; an engine's block hashes say <em>which blocks</em>. It is never a key for fetching cached blocks.</li>
 <li>It does not identify conversations across deployments. Identifiers are keyed per deployment and cannot be correlated without the key.</li>
 <li>It does not hide content from a holder of the key, who can confirm a guessed message. Treat the key and its identifiers as content-adjacent; see the privacy considerations.</li>
 <li>Derived identifiers are not for OpenTelemetry's <code>gen_ai.conversation.id</code>, which is reserved for real identifiers.</li>
@@ -287,7 +312,7 @@ The specification text is licensed under Creative Commons Attribution 4.0. Code 
 <hr>
 <address>
 kvsig.org mirrors the repository at <a href="https://github.com/Podwarden/kvsig">github.com/Podwarden/kvsig</a>; where they differ, the repository is authoritative.<br>
-Editor: to be announced. Contact: the <a href="https://github.com/Podwarden/kvsig/issues">issue tracker</a>.<br>
+Editor: Ingvar Petrov (PodWarden), &lt;<a href="mailto:ip@podwarden.com">ip@podwarden.com</a>&gt;. Discussion: the <a href="https://github.com/Podwarden/kvsig/issues">issue tracker</a>.<br>
 $Date: 2026-12-04 $ &nbsp;·&nbsp; This page uses no scripts, cookies or tracking.
 </address>
 

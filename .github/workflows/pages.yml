@@ -1,12 +1,14 @@
 name: pages
 
-# Publishes site/ (kvsig.org) to GitHub Pages. Plain static HTML: no build step,
-# no scripts, no tracking. Runs on a push to main that touches site/, or by hand.
+# Publishes site/ (kvsig.org) to GitHub Pages. Plain static HTML, no scripts,
+# no tracking. The one build step renders SPEC.md as the Internet-Draft (ietf/)
+# into spec/kvsig.html and spec/kvsig.txt, so the published text is always the
+# text on main. Runs on a push to main that touches the site or the spec, or by hand.
 
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "SPEC.md", "ietf/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -29,10 +31,26 @@ jobs:
         run: |
           ! grep -rnE '\[[A-Z][A-Z ]+\]' site/
           test "$(cat site/CNAME)" = "kvsig.org"
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: gem install --no-document kramdown-rfc
+      - run: python -m pip install xml2rfc
+      - name: Render the specification
+        run: |
+          make -C ietf
+          mkdir -p _site
+          cp -R site/. _site/
+          cp ietf/build/draft-*.html _site/spec/kvsig.html
+          cp ietf/build/draft-*.txt _site/spec/kvsig.txt
+          test "$(ls ietf/build/draft-*.html | wc -l)" -eq 1
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: _site
 
   # A separate job: deploy-pages run in the same job as the upload
   # intermittently fails to find the artifact (actions/deploy-pages issues).
