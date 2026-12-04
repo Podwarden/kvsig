@@ -170,6 +170,7 @@ def test_malformed_detection(traj):
     assert malformed(only_first)
     assert malformed({**traj, "trajectory": []})
     assert malformed({"instance_id": "x"})
+    assert malformed({k: v for k, v in traj.items() if k != "trajectory_id"})
 
 
 def test_workload_roundtrip(tmp_path, session):

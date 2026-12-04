@@ -10,14 +10,15 @@ from kvbench.sim import Record
 
 REASONS = ("policy", "miss", "overload", "no_ids", "no_tokens")
 AFFINITY = ("KC", "KP")
-EPS = 1e-9  # a value exactly on a threshold passes despite float rounding
+PLACES = 12  # derived quantities are rounded here, so float noise (0.35 - 0.20) cannot fail a
+# threshold hit exactly, while anything visibly below it (1e-9 and up) still fails
 
 
 def _p(values: list[float], q: float) -> float | None:
     return float(np.percentile(values, q)) if values else None
 
 
-def _summarize_one(rs: list[Record]) -> dict:
+def _summarize_one(rs: list[Record], n_replicas: int | None) -> dict:
     cached = [r for r in rs if r.cached_tokens is not None]
     prompt_sum = sum(r.prompt_tokens for r in cached)
     cached_sum = sum(r.cached_tokens for r in cached)  # type: ignore[misc]
@@ -25,7 +26,8 @@ def _summarize_one(rs: list[Record]) -> dict:
     per_replica: dict[int, int] = defaultdict(int)
     for r in rs:
         per_replica[r.replica] += r.prompt_tokens
-    n_replicas = max(per_replica) + 1 if per_replica else 0
+    if n_replicas is None:
+        n_replicas = max(per_replica) + 1 if per_replica else 0
     mean = sum(per_replica.values()) / n_replicas if n_replicas else 0
     costs = [r.cost_usd for r in rs if r.cost_usd is not None]
     both = [r for r in rs if r.cached_tokens is not None and r.predicted_tokens is not None]
@@ -40,6 +42,7 @@ def _summarize_one(rs: list[Record]) -> dict:
         "imbalance": max(per_replica.values()) / mean if mean else None,
         "route_us_p50": _p([r.route_us for r in rs], 50),
         "cost_usd": float(sum(costs)) if costs else None,
+        "cost_requests": sum(r.error is None and r.cost_usd is not None for r in rs),
         "prediction_agreement": lo / hi if hi else None,
         "error": sum(r.error is not None for r in rs),
     }
@@ -48,24 +51,31 @@ def _summarize_one(rs: list[Record]) -> dict:
     return out
 
 
-def summarize(records: list[Record]) -> dict[str, dict]:
-    """One summary per policy name, in order of first appearance."""
+def summarize(records: list[Record], n_replicas: int | None = None) -> dict[str, dict]:
+    """One summary per policy name, in order of first appearance.
+
+    `n_replicas` is the replica count of the setting; imbalance counts an idle replica as zero
+    load. Without it the count falls back to the highest replica seen, which hides idle ones.
+    """
     groups: dict[str, list[Record]] = defaultdict(list)
     for r in records:
         groups[r.policy].append(r)
-    return {name: _summarize_one(rs) for name, rs in groups.items()}
+    return {name: _summarize_one(rs, n_replicas) for name, rs in groups.items()}
 
 
 def _not_run() -> dict:
     return {"status": "not run", "passed": False}
 
 
-def _has(summary: dict | None, *names: str) -> bool:
-    return bool(summary) and all(n in summary for n in names)
+def _usable(summary: dict | None, policies: tuple[str, ...], fields: tuple[str, ...]) -> bool:
+    """Every policy present with every field a number (None means no usable records)."""
+    return bool(summary) and all(
+        p in summary and all(summary[p].get(f) is not None for f in fields) for p in policies
+    )
 
 
 def _part1(part1: dict | None) -> dict:
-    if not _has(part1, "RR", "KC", "KP"):
+    if not _usable(part1, ("RR", *AFFINITY), ("cached_share", "ttft_p50")):
         return _not_run()
     rr = part1["RR"]
     share = max(part1[p]["cached_share"] for p in AFFINITY)
@@ -82,7 +92,9 @@ def _part1(part1: dict | None) -> dict:
 
 
 def _part2(part2: dict | None, share_points: float, ttft_drop: float) -> dict:
-    if not _has(part2, "RR", "KC", "KP"):
+    if not _usable(part2, ("RR", *AFFINITY), ("cached_share", "ttft_p50")):
+        return _not_run()
+    if part2["RR"]["ttft_p50"] == 0:
         return _not_run()
     rr = part2["RR"]
     per_policy = {}
@@ -92,7 +104,8 @@ def _part2(part2: dict | None, share_points: float, ttft_drop: float) -> dict:
         per_policy[p] = {
             "share_gain": gain,
             "ttft_ratio": ratio,
-            "passed": gain >= share_points - EPS and ratio <= 1 - ttft_drop + EPS,
+            "passed": round(gain, PLACES) >= share_points
+            and round(ratio, PLACES) <= round(1 - ttft_drop, PLACES),
         }
     # the policy with the larger share gain is the one reported when none passes
     winners = [p for p in AFFINITY if per_policy[p]["passed"]]
@@ -109,18 +122,26 @@ def _part2(part2: dict | None, share_points: float, ttft_drop: float) -> dict:
 
 
 def _part3(part3: dict | None, cost_drop: float) -> dict:
-    if not _has(part3, "RR-P", "KC-P"):
+    if not _usable(part3, ("RR-P", "KC-P"), ("cost_usd", "cost_requests")):
         return _not_run()
-    rr, kc = part3["RR-P"]["cost_usd"], part3["KC-P"]["cost_usd"]
-    if rr is None or kc is None:
-        return _not_run()
-    passed = kc <= (1 - cost_drop) * rr * (1 + EPS)
+    rr, kc = part3["RR-P"], part3["KC-P"]
+    if rr["cost_requests"] != kc["cost_requests"]:
+        # a arm with more failures would total less; refuse to compare unequal work
+        return {
+            "status": "not comparable",
+            "passed": False,
+            "rr_p_ok_requests": rr["cost_requests"],
+            "kc_p_ok_requests": kc["cost_requests"],
+            "rr_p_errors": rr.get("error"),
+            "kc_p_errors": kc.get("error"),
+        }
+    passed = round(kc["cost_usd"], PLACES) <= round((1 - cost_drop) * rr["cost_usd"], PLACES)
     return {
         "status": "pass" if passed else "fail",
         "passed": passed,
-        "kc_p_cost_usd": kc,
-        "rr_p_cost_usd": rr,
-        "cost_ratio": kc / rr if rr else None,
+        "kc_p_cost_usd": kc["cost_usd"],
+        "rr_p_cost_usd": rr["cost_usd"],
+        "cost_ratio": kc["cost_usd"] / rr["cost_usd"] if rr["cost_usd"] else None,
     }
 
 

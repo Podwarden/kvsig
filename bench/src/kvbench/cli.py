@@ -247,12 +247,16 @@ def _add_sim(p: argparse.ArgumentParser) -> None:
 
 
 def read_records(path: Path) -> list[Record]:
-    out = []
+    return read_records_with_setting(path)[0]
+
+
+def read_records_with_setting(path: Path) -> tuple[list[Record], dict]:
+    out, setting = [], {}
     for line in path.read_text().splitlines():
         row = json.loads(line)
-        row.pop("setting", None)
+        setting = row.pop("setting", None) or setting
         out.append(Record(**row))
-    return out
+    return out, setting
 
 
 def format_table(summary: dict[str, dict]) -> str:
@@ -275,7 +279,8 @@ def cmd_report(args: argparse.Namespace) -> int:
         return 1
     report: dict = {"part1": {}}
     for path in files:
-        report["part1"][path.stem] = summarize(read_records(path))
+        records, setting = read_records_with_setting(path)
+        report["part1"][path.stem] = summarize(records, setting.get("replicas"))
         print(f"== {path.stem}\n{format_table(report['part1'][path.stem])}\n")
     committed = report["part1"].get(cell_name(cfg["committed"]))
     report["bar"] = bar(None, None, committed, **cfg["bar"])

@@ -40,10 +40,10 @@ def _clean_message(msg: dict) -> dict:
 
 
 def malformed(traj: dict) -> bool:
-    """True if a row cannot become a workload: a message without `role`, or no assistant reply
+    """True if a row lacks `trajectory_id` or `instance_id`, or cannot become a workload: a message without `role`, or no assistant reply
     after position 0 (there would be no request to send)."""
     msgs = traj.get("trajectory")
-    if not isinstance(msgs, list) or "instance_id" not in traj:
+    if not isinstance(msgs, list) or "instance_id" not in traj or "trajectory_id" not in traj:
         return True
     if any(not isinstance(m, dict) or not m.get("role") for m in msgs):
         return True

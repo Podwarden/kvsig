@@ -76,8 +76,14 @@ def test_percentiles_cost_and_agreement():
     assert out["prediction_agreement"] == pytest.approx((80 + 100) / (100 + 100))
 
 
-def s(share, ttft, cost=0.0):
-    return {"cached_share": share, "ttft_p50": ttft, "cost_usd": cost}
+def s(share, ttft, cost=0.0, ok=10, errors=0):
+    return {
+        "cached_share": share,
+        "ttft_p50": ttft,
+        "cost_usd": cost,
+        "cost_requests": ok,
+        "error": errors,
+    }
 
 
 def part(rr, kc, kp):
@@ -101,8 +107,8 @@ def test_bar_pass():
     "kc,passed",
     [
         ((0.35, 0.80), True),  # exactly +0.15 and exactly 20% lower
-        ((0.3499, 0.80), False),  # share just under
-        ((0.35, 0.8001), False),  # ttft just over
+        ((0.35 - 1e-6, 0.80), False),  # share just under
+        ((0.35, 0.8 + 1e-6), False),  # ttft just over
     ],
 )
 def test_bar_part2_thresholds(kc, passed):
@@ -123,7 +129,7 @@ def test_bar_part2_either_policy():
     assert r["part2"]["policy"] == "KP"
 
 
-@pytest.mark.parametrize("kc_cost,passed", [(0.8, True), (0.8001, False)])
+@pytest.mark.parametrize("kc_cost,passed", [(0.8, True), (0.8 + 1e-6, False)])
 def test_bar_part3_cost(kc_cost, passed):
     r = bar(GOOD1, p3(1.0, kc_cost), GOOD1)
     assert r["part3"]["passed"] is passed
@@ -153,3 +159,43 @@ def test_bar_missing_part_is_not_run(missing):
     assert r[missing]["status"] == "not run"
     assert r[missing]["passed"] is False
     assert r["met"] is False
+
+
+def test_bar_threshold_minus_tiny_never_passes():
+    r = bar(part((0.2, 1.0), (0.35 - 5e-10, 0.5), (0.2, 1.0)), p3(1.0, 0.5), GOOD1)
+    assert r["part2"]["passed"] is False
+    r = bar(part((0.2, 1.0), (0.4, 0.8 + 5e-10), (0.2, 1.0)), p3(1.0, 0.5), GOOD1)
+    assert r["part2"]["passed"] is False
+    assert bar(GOOD1, p3(1.0, 0.8 + 5e-10), GOOD1)["part3"]["passed"] is False
+
+
+def test_bar_none_metrics_are_not_run():
+    broken = part((0.2, 1.0), (None, None), (0.4, 0.5))
+    r = bar(broken, p3(1.0, 0.5), broken)
+    assert r["part1"]["status"] == "not run" and r["part2"]["status"] == "not run"
+    assert r["met"] is False
+
+
+def test_bar_zero_rr_ttft_is_not_run():
+    r = bar(part((0.2, 0), (0.4, 0.0), (0.4, 0.0)), p3(1.0, 0.5), GOOD1)
+    assert r["part2"]["status"] == "not run"
+    assert r["part2"]["passed"] is False
+
+
+def test_bar_part3_unequal_successes_not_comparable():
+    p = {"RR-P": s(0, 1, 1.0, ok=10, errors=0), "KC-P": s(0, 1, 0.1, ok=4, errors=6)}
+    r = bar(GOOD1, p, GOOD1)
+    assert r["part3"]["status"] == "not comparable"
+    assert r["part3"]["passed"] is False and r["met"] is False
+    assert r["part3"]["kc_p_errors"] == 6 and r["part3"]["rr_p_errors"] == 0
+
+
+def test_imbalance_counts_idle_replica():
+    rs = [rec(replica=0, prompt=100), rec(replica=1, prompt=100)]
+    assert summarize(rs)["RR"]["imbalance"] == pytest.approx(1.0)
+    assert summarize(rs, n_replicas=4)["RR"]["imbalance"] == pytest.approx(100 / 50)
+
+
+def test_cost_requests_counts_successes_only():
+    rs = [rec(cost_usd=0.1), rec(cost_usd=None), rec(cost_usd=0.1, error="x")]
+    assert summarize(rs)["RR"]["cost_requests"] == 1
