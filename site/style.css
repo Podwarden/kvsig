@@ -52,3 +52,7 @@ td { vertical-align: top; }
 .box pre   { margin-left: 0; }
 
 address { margin-top: 1em; }
+
+/* Figures: a drawing in black on white, with a numbered caption below. */
+img.figure { max-width: 100%; height: auto; }
+.caption { margin-left: 2em; margin-right: 2em; }

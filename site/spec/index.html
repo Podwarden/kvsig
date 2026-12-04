@@ -15,17 +15,19 @@
 
 <p class="label">KVSIG WORKING DRAFT</p>
 <h1>Content-Derived Conversation Identifiers for LLM Chat APIs (kvsig/1)</h1>
-<p class="subtitle">Draft 0.1, 22 November 2026</p>
+<p class="subtitle">Draft 0.1, 4 December 2026</p>
 
 <dl>
 <dt>This version:</dt>
 <dd><a href="/spec/">https://kvsig.org/spec/draft-0.1/</a></dd>
 <dt>Latest version:</dt>
 <dd><a href="/spec/">https://kvsig.org/spec/</a></dd>
+<dt>Internet-Draft:</dt>
+<dd><code>draft-petrov-kvsig-00</code> (<a href="/spec/kvsig.html">HTML</a>, <a href="/spec/kvsig.txt">text</a>)</dd>
 <dt>Source:</dt>
 <dd><a href="https://github.com/Podwarden/kvsig">https://github.com/Podwarden/kvsig</a> (<code>SPEC.md</code>)</dd>
 <dt>Editors:</dt>
-<dd>To be announced (PodWarden)</dd>
+<dd>Ingvar Petrov (PodWarden), &lt;<a href="mailto:ip@podwarden.com">ip@podwarden.com</a>&gt;</dd>
 </dl>
 <p>
 Copyright © 2026 the kvsig authors. This text is licensed under Creative Commons Attribution 4.0. Code and test vectors are licensed under the Apache License 2.0.
@@ -43,50 +45,49 @@ This document specifies stable identifiers for a chat conversation and its prefi
 <em>This section describes the status of this document at the time of its publication.</em>
 </p>
 <p>
-This is draft 0.1 of <code>kvsig/1</code>. The rules are not yet complete as prose, but the identifiers they produce are fixed: see <a href="#versioning">section 12</a>. Until each section is written, the normative rules are design decisions 0001 to 0006 and the test vectors in <code>vectors/v1</code>. Where the two disagree, the vectors win and the disagreement is a defect in the text.
+This is draft 0.1 of <code>kvsig/1</code>. The full text is written, and an independent re-derivation from the text alone reproduces all 255 test vectors. The identifiers it produces are fixed: see <a href="#versioning">section 12</a>. Where the text and the vectors in <code>vectors/v1</code> disagree, the vectors win and the disagreement is a defect in the text. Questions the text leaves open are marked "Open issue".
 </p>
 <p>
-Comments are invited from anyone, through the <a href="https://github.com/Podwarden/kvsig">issue tracker</a>; a mailing list will be announced on kvsig.org. Normative changes are open for comment for 14 days.
+The same text is published as the Internet-Draft <code>draft-petrov-kvsig-00</code>, and both are built from <code>SPEC.md</code> in the repository.
 </p>
 <p>
-The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD NOT, RECOMMENDED, MAY and OPTIONAL are to be interpreted as described in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
+Comments are invited from anyone, through the <a href="https://github.com/Podwarden/kvsig/issues">issue tracker</a>; a mailing list will be announced on kvsig.org. Normative changes are open for comment for 14 days.
 </p>
+
+<h2>Full text</h2>
+<ul>
+<li><a href="/spec/kvsig.html">HTML</a> (Internet-Draft format, with a table of contents)</li>
+<li><a href="/spec/kvsig.txt">Plain text</a></li>
+<li><a href="https://github.com/Podwarden/kvsig/blob/main/SPEC.md">Markdown source</a></li>
+</ul>
 
 <h2>Table of contents</h2>
 <div>
 <ol>
-<li><a href="#s1">Status, scope and goals</a></li>
-<li><a href="#outline">Terminology</a></li>
-<li><a href="#outline">Canonical data model</a></li>
-<li><a href="#outline">Dialect mappings</a></li>
-<li><a href="#outline">Canonical encoding</a></li>
-<li><a href="#outline">Loose profile <code>loose/1</code></a></li>
-<li><a href="#outline">Identifier derivation</a></li>
-<li><a href="#outline">Keys, epochs and rotation</a></li>
-<li><a href="#outline">Conformance levels</a></li>
-<li><a href="#outline">Privacy considerations</a></li>
-<li><a href="#outline">Security considerations</a></li>
-<li><a href="#versioning">Versioning and compatibility</a></li>
-<li><a href="#outline">Test vectors</a></li>
-<li><a href="#outline">Registries</a></li>
-<li><a href="#outline">Prior art and acknowledgements</a></li>
+<li><a href="/spec/kvsig.html#section-1">Introduction</a></li>
+<li><a href="/spec/kvsig.html#section-2">Terminology</a></li>
+<li><a href="/spec/kvsig.html#section-3">Canonical data model</a></li>
+<li><a href="/spec/kvsig.html#section-4">Dialect mappings</a></li>
+<li><a href="/spec/kvsig.html#section-5">Canonical encoding</a></li>
+<li><a href="/spec/kvsig.html#section-6">Loose profile <code>loose/1</code></a></li>
+<li><a href="/spec/kvsig.html#section-7">Identifier derivation</a></li>
+<li><a href="/spec/kvsig.html#section-8">Keys, epochs and rotation</a></li>
+<li><a href="/spec/kvsig.html#section-9">Conformance levels</a></li>
+<li><a href="/spec/kvsig.html#section-10">Privacy considerations</a></li>
+<li><a href="/spec/kvsig.html#section-11">Security considerations</a></li>
+<li><a href="/spec/kvsig.html#section-12">Versioning and compatibility</a></li>
+<li><a href="/spec/kvsig.html#section-13">Test vectors</a></li>
+<li><a href="/spec/kvsig.html#section-14">Registries</a></li>
+<li><a href="/spec/kvsig.html#section-15">Prior art and acknowledgements</a></li>
+<li><a href="/spec/kvsig.html#section-16">IANA considerations</a></li>
+<li><a href="/spec/kvsig.html#section-17">References</a></li>
 </ol>
-<p>Annexes (informative): A. OpenTelemetry mapping · B. Reference pseudo-code · C. Key file format · D. Lineage edge vocabulary</p>
+<p>Annexes (informative, to follow): A. OpenTelemetry mapping · B. Reference pseudo-code · C. Key file format · D. Lineage edge vocabulary</p>
 </div>
 
-<hr>
-
-<h2 id="s1">1. Status, scope and goals</h2>
+<h2>Design decisions (informative)</h2>
 <p>
-<strong>Goals.</strong> Stable identifiers for a conversation and its prefixes, derived from a stateless request with no client cooperation; the same identifiers across API dialects and across components that share a deployment key; no content leaked to holders of identifiers.
-</p>
-<p>
-<strong>Non-goals.</strong> Token-level KV block hashing; identity across deployments; stateful APIs.
-</p>
-
-<h2 id="outline">2–11. In preparation</h2>
-<p>
-These sections are filled in one pull request at a time, and each open question becomes a test vector. Until then the rules are in the decisions:
+The decisions record the reasons for the rules. They are informative: the rules themselves are in the text.
 </p>
 <div class="wide">
 <table border="1" cellpadding="4" cellspacing="0">
@@ -150,8 +151,8 @@ There are three version numbers, and they move independently.
 
 <hr>
 <address>
-<a href="/">kvsig.org</a> &nbsp;·&nbsp; Editor: to be announced. Contact: the <a href="https://github.com/Podwarden/kvsig/issues">issue tracker</a>.<br>
-$Id: SPEC.md, draft 0.1, 2026-11-22 $
+<a href="/">kvsig.org</a> &nbsp;·&nbsp; Editor: Ingvar Petrov (PodWarden). Discussion: the <a href="https://github.com/Podwarden/kvsig/issues">issue tracker</a>.<br>
+$Id: SPEC.md, draft 0.1, 2026-12-04 $
 </address>
 
 </body>

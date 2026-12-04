@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 380" width="640" height="380" font-family="'Times New Roman', Times, serif" font-size="15" fill="#000">
+<title>Where kvsig runs: the router derives the conversation id and keeps each turn on the replica that holds its prompt cache</title>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker>
+</defs>
+<rect x="0" y="0" width="640" height="380" fill="#fff"/>
+<g fill="none" stroke="#000" stroke-width="1.5">
+<rect x="150" y="10" width="340" height="56"/>
+<rect x="150" y="116" width="340" height="74"/>
+<rect x="20" y="250" width="190" height="96"/>
+<rect x="225" y="250" width="190" height="96"/>
+<rect x="430" y="250" width="190" height="96"/>
+<line x1="320" y1="66" x2="320" y2="114" marker-end="url(#a)"/>
+<line x1="250" y1="190" x2="118" y2="248" marker-end="url(#a)"/>
+<line x1="390" y1="190" x2="522" y2="248" stroke-dasharray="5,4" marker-end="url(#a)"/>
+</g>
+<g text-anchor="middle">
+<text x="320" y="33" font-weight="bold">Client or agent: no change</text>
+<text x="320" y="54">sends the whole conversation with every turn</text>
+<text x="320" y="138" font-weight="bold">Gateway or router</text>
+<text x="320" y="159" font-family="'Courier New', Courier, monospace" font-size="14">conv = kvsig(body, key)</text>
+<text x="320" y="180">routes by conv: 7f3a goes to replica A</text>
+<text x="115" y="272" font-weight="bold">Replica A</text>
+<text x="115" y="292">holds the cache of 7f3a</text>
+<text x="115" y="312">turn 2: prefix found,</text>
+<text x="115" y="332">only the new turn computed</text>
+<text x="320" y="272" font-weight="bold">Replica B</text>
+<text x="320" y="292">other conversations</text>
+<text x="525" y="272" font-weight="bold">Replica C</text>
+<text x="525" y="292">no cache for 7f3a</text>
+<text x="525" y="312">turn 2: the whole prompt</text>
+<text x="525" y="332">is computed again</text>
+</g>
+<text x="330" y="94">turns 1, 2, 3 ... (no session header)</text>
+<text x="176" y="214" text-anchor="end">every turn of 7f3a</text>
+<text x="512" y="212">without an id:</text>
+<text x="512" y="230">any replica</text>
+<text x="320" y="372" text-anchor="middle" font-style="italic">Each engine finds cached blocks by hashing tokens, unchanged.</text>
+</svg>
