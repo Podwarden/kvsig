@@ -65,7 +65,8 @@ pure; `pip install 'kvsig[native]'` pulls `kvsig-native` in.
 builds one abi3 wheel (Python 3.10+) per platform with maturin-action: Linux
 x86_64 and aarch64 (manylinux), macOS arm64 and x86_64, Windows x64, plus an
 sdist, and uploads them as workflow artifacts. It publishes nothing. It runs
-from the Actions tab or on a `kvsig-native-v*` tag.
+on pull requests that touch `rust/`, from the Actions tab, or on a
+`kvsig-native-v*` tag.
 
 1. Bump `version` in `rust/Cargo.toml` and `rust/pyproject.toml` together, and
    `NATIVE_ABI` in `python/src/kvsig/_backend.py` plus `ABI` in
@@ -76,6 +77,9 @@ from the Actions tab or on a `kvsig-native-v*` tag.
    (set up the `kvsig-native` project first, as in the one-time setup above).
 4. Publish `kvsig-native` before a `kvsig` release that raises the
    `kvsig[native]` pin.
+5. After the first `kvsig-native` release, run `uv lock` in `python/`, commit
+   the lock, and drop `UV_FROZEN` from `python.yml`. Until then `uv` cannot
+   resolve the `native` extra, so run `uv run --frozen` locally.
 
 The same compatibility rule applies: no release may change canonical bytes or
 ids for an existing spec label or loose profile; the differential test and the

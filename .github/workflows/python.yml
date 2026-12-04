@@ -19,6 +19,10 @@ jobs:
     name: tests (Python ${{ matrix.python }}, KVSIG_IMPL=${{ matrix.impl }})
     env:
       KVSIG_IMPL: ${{ matrix.impl }}
+      # kvsig-native is not on PyPI yet, so re-locking the `native` extra fails.
+      # Use uv.lock as committed; after the first kvsig-native release, run
+      # `uv lock` in python/ and drop this (RELEASING.md).
+      UV_FROZEN: "1"
     defaults:
       run:
         working-directory: python
@@ -34,7 +38,7 @@ jobs:
         run: |
           uv venv --python ${{ matrix.python }} ../.venv-native
           uv pip install --python ../.venv-native maturin pytest cbor2 -e .
-          ../.venv-native/bin/maturin develop --release -m ../rust/py/Cargo.toml
+          VIRTUAL_ENV="$PWD/../.venv-native" ../.venv-native/bin/maturin develop --release -m ../rust/py/Cargo.toml
       - name: Tests (native)
         if: matrix.impl == 'native'
         run: ../.venv-native/bin/python -m pytest -q
