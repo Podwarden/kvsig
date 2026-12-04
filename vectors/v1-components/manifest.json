@@ -1,0 +1,187 @@
+{
+  "spec": "kvsig/1",
+  "format": 1,
+  "loose": "loose/1",
+  "status": "draft",
+  "revision": "0.1",
+  "extension": "components",
+  "decision": "docs/decisions/0006-component-ids.md",
+  "keys": [
+    {
+      "name": "test-0",
+      "epoch": 0,
+      "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "key_b64": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+    },
+    {
+      "name": "test-255",
+      "epoch": 255,
+      "key_hex": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "key_b64": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
+    }
+  ],
+  "count": 23,
+  "files": [
+    {
+      "path": "anthropic.messages/components-system-3-blocks.json",
+      "sha256": "20bf669afbab697d413e5b4afd6e08836e9a7feb411a46f635ae3158563a6b7e",
+      "level": 1,
+      "dialect": "anthropic.messages",
+      "category": "component-sys"
+    },
+    {
+      "path": "anthropic.messages/components-system-block-edited.json",
+      "sha256": "2024223e7b2fcab66d3beb146d230bb0ec1d220d095298f2876658e24a09311c",
+      "level": 1,
+      "dialect": "anthropic.messages",
+      "category": "component-sys"
+    },
+    {
+      "path": "anthropic.messages/components-system-cache-control.json",
+      "sha256": "669ca6615e028833d65c93476e8fb234171a748f2753c194b7fc2a3d537300e8",
+      "level": 1,
+      "dialect": "anthropic.messages",
+      "category": "component-sys"
+    },
+    {
+      "path": "anthropic.messages/components-system-one-block.json",
+      "sha256": "1070fd2170e335e07857506ef768ec8f6f221f52fc2aa1054ef8621ee5ab8aab",
+      "level": 1,
+      "dialect": "anthropic.messages",
+      "category": "component-sys"
+    },
+    {
+      "path": "anthropic.messages/components-system-reminder-only-block.json",
+      "sha256": "e5cf766fe4b4c7845a4502147dbb38e099a24f50061be3370c49300605499c4b",
+      "level": 2,
+      "dialect": "anthropic.messages",
+      "category": "component-sys"
+    },
+    {
+      "path": "anthropic.messages/components-system-string.json",
+      "sha256": "b21ed82028cbb8c4ff385ac9ba04e7c4a2dd17a31e8d13863d74c6bacd5e8c86",
+      "level": 1,
+      "dialect": "anthropic.messages",
+      "category": "component-sys"
+    },
+    {
+      "path": "anthropic.messages/components-tools-20-baseline.json",
+      "sha256": "de6c6a37b5b5fd99e6c1e5abe674c2d8e5f6d94661dee14235019be5a923a180",
+      "level": 1,
+      "dialect": "anthropic.messages",
+      "category": "component-tools"
+    },
+    {
+      "path": "openai.chat/components-head-developer-role.json",
+      "sha256": "f2b444518ae9cb6f48229d38f56ceeddf98f68a254724c6d826277e35e90efd0",
+      "level": 2,
+      "dialect": "openai.chat",
+      "category": "component-sys"
+    },
+    {
+      "path": "openai.chat/components-head-empty.json",
+      "sha256": "787edd64f62a8768619464bab8b33c7f2c3ee937228764efc4300fe19985676d",
+      "level": 1,
+      "dialect": "openai.chat",
+      "category": "component-tools"
+    },
+    {
+      "path": "openai.chat/components-head-system-role.json",
+      "sha256": "04bdd24b2535f9391034f6a39763146ca082cc5e311dbcfd12bcdcf1468b1afc",
+      "level": 2,
+      "dialect": "openai.chat",
+      "category": "component-sys"
+    },
+    {
+      "path": "openai.chat/components-head-two-messages.json",
+      "sha256": "c880357f6738b806ba152bfaa2466b1a38e62dd8ae0d96bd074e8a72466d265b",
+      "level": 1,
+      "dialect": "openai.chat",
+      "category": "component-sys"
+    },
+    {
+      "path": "openai.chat/components-scope-separates-tools.json",
+      "sha256": "ea47153f1ff4880501be2484c7d2c84d98d29ffb6ce42f076de577c3438cefb4",
+      "level": 1,
+      "dialect": "openai.chat",
+      "category": "component-tools"
+    },
+    {
+      "path": "openai.chat/components-tool-appended.json",
+      "sha256": "017401dad8c7e63228b3b46d7a756f7629c4b6e70b903d0d536c6fb8fda6ac26",
+      "level": 1,
+      "dialect": "openai.chat",
+      "category": "component-tools"
+    },
+    {
+      "path": "openai.chat/components-tool-desc-edited.json",
+      "sha256": "1bcb6ad0775212a89739da2a43f376a52d0fbceb0b7deef556f1d12d352cc877",
+      "level": 1,
+      "dialect": "openai.chat",
+      "category": "component-tools"
+    },
+    {
+      "path": "openai.chat/components-tool-duplicated.json",
+      "sha256": "834f3652cd30e5228078a4d0b56259977150556602f9acd34f69cddd3c24f52e",
+      "level": 1,
+      "dialect": "openai.chat",
+      "category": "component-tools"
+    },
+    {
+      "path": "openai.chat/components-tool-inserted.json",
+      "sha256": "a8f89dc97cffc05d9da6676922f73192b1c01f996d2d1f6883154bf26b7b7de7",
+      "level": 1,
+      "dialect": "openai.chat",
+      "category": "component-tools"
+    },
+    {
+      "path": "openai.chat/components-tool-no-parameters.json",
+      "sha256": "f70bf3fd0b27f40dcb6656429ee67c9b0118bf5c8526e8298aec79d41e015a4b",
+      "level": 1,
+      "dialect": "openai.chat",
+      "category": "component-tools"
+    },
+    {
+      "path": "openai.chat/components-tool-schema-order-ab.json",
+      "sha256": "af1a8bbac9ef65239b48958abf8ab81187a1c1355c0d18b45155b9a8c18a2a6a",
+      "level": 2,
+      "dialect": "openai.chat",
+      "category": "component-tools"
+    },
+    {
+      "path": "openai.chat/components-tool-schema-order-ba.json",
+      "sha256": "629f95a3cc2d3d4703e692b659a963edefc1eea0c0947eb8151724710ca36a4a",
+      "level": 2,
+      "dialect": "openai.chat",
+      "category": "component-tools"
+    },
+    {
+      "path": "openai.chat/components-tools-20-baseline.json",
+      "sha256": "7f88cf31679cd2d6ea266eec1ea9893818fbfcb33d2400945733e4a1566d4334",
+      "level": 1,
+      "dialect": "openai.chat",
+      "category": "component-tools"
+    },
+    {
+      "path": "openai.chat/components-tools-reordered.json",
+      "sha256": "96a462802c63cb423c879f3e5a53052f4b5a8c05944f38b11f57c28ec5050d88",
+      "level": 1,
+      "dialect": "openai.chat",
+      "category": "component-tools"
+    },
+    {
+      "path": "openai.responses/components-tool-not-function.json",
+      "sha256": "fef576acbb652adf6ce9544361cdd40123e262aeb3de7b6ff8b06410d682e4ac",
+      "level": 1,
+      "dialect": "openai.responses",
+      "category": "component-tools"
+    },
+    {
+      "path": "openai.responses/components-tools-20-baseline.json",
+      "sha256": "cb58e4e563631cad49bbad8620a0d5c6b1eb27f7af91930ca4fa470f12609d4f",
+      "level": 1,
+      "dialect": "openai.responses",
+      "category": "component-tools"
+    }
+  ]
+}

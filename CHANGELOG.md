@@ -5,6 +5,19 @@ The library follows SemVer; spec versions are labelled `kvsig/N`.
 
 ## Unreleased
 
+### Component ids (decision 0006, proposed)
+
+The Python package returns four new fields on `Ids`: `tool_ids` and
+`loose_tool_ids` (one id per tool, in the order of `tools`), and `sys_parts`
+and `loose_sys_parts` (one id per part of each head message, so one per
+Anthropic `system` block). They are additive: no existing id or vector
+changes, and `vectors/v1` is byte-identical. They are pinned by a separate
+vector set, `vectors/v1-components` (23 vectors, manifest
+`"extension": "components"`), which the conformance runner runs only for an
+adapter that declares the `components` extension. `xcheck.py` re-derives them
+independently. Component ids are for identity and diagnostics, not prefix-cache
+keys. Not yet in the Rust core or `@kvsig/core`.
+
 ### @kvsig/core 0.1.0 (TypeScript, draft 0.1 of `kvsig/1`)
 
 A second, independent implementation in TypeScript, in `js/`, for npm as

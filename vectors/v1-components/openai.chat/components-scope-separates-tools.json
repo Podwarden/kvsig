@@ -1,0 +1,751 @@
+{
+  "id": "openai.chat/components-scope-separates-tools",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "openai.chat",
+  "category": "component-tools",
+  "description": "The baseline under a tenant scope: every tool id differs.",
+  "input": {
+    "model": "m",
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are a coding agent."
+      },
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "t00",
+          "description": "Tool number 0",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t01",
+          "description": "Tool number 1",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t02",
+          "description": "Tool number 2",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t03",
+          "description": "Tool number 3",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t04",
+          "description": "Tool number 4",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t05",
+          "description": "Tool number 5",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t06",
+          "description": "Tool number 6",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t07",
+          "description": "Tool number 7",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t08",
+          "description": "Tool number 8",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t09",
+          "description": "Tool number 9",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t10",
+          "description": "Tool number 10",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t11",
+          "description": "Tool number 11",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t12",
+          "description": "Tool number 12",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t13",
+          "description": "Tool number 13",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t14",
+          "description": "Tool number 14",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t15",
+          "description": "Tool number 15",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t16",
+          "description": "Tool number 16",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t17",
+          "description": "Tool number 17",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t18",
+          "description": "Tool number 18",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t19",
+          "description": "Tool number 19",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "scope": {
+    "cache_salt": null,
+    "tenant_b64": "dGVuYW50LWE=",
+    "scope_b64": "FI0WFE9JaWj2LtXRdYsnsLkqkq0GXe695I+YxmXjfaw="
+  },
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "t": "text",
+              "v": "You are a coding agent."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "desc": "Tool number 0",
+          "name": "t00",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 1",
+          "name": "t01",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 2",
+          "name": "t02",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 3",
+          "name": "t03",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 4",
+          "name": "t04",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 5",
+          "name": "t05",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 6",
+          "name": "t06",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 7",
+          "name": "t07",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 8",
+          "name": "t08",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 9",
+          "name": "t09",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 10",
+          "name": "t10",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 11",
+          "name": "t11",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 12",
+          "name": "t12",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 13",
+          "name": "t13",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 14",
+          "name": "t14",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 15",
+          "name": "t15",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 16",
+          "name": "t16",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 17",
+          "name": "t17",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 18",
+          "name": "t18",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 19",
+          "name": "t19",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgaJkcm9sZWZzeXN0ZW1lcGFydHOBomF0ZHRleHRhdndZb3UgYXJlIGEgY29kaW5nIGFnZW50LmV0b29sc5SjZGRlc2NtVG9vbCBudW1iZXIgMGRuYW1lY3QwMGZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faNkZGVzY21Ub29sIG51bWJlciAxZG5hbWVjdDAxZnNjaGVtYXg2eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX19o2RkZXNjbVRvb2wgbnVtYmVyIDJkbmFtZWN0MDJmc2NoZW1heDZ7InR5cGUiOiJvYmplY3QiLCJwcm9wZXJ0aWVzIjp7IngiOnsidHlwZSI6InN0cmluZyJ9fX2jZGRlc2NtVG9vbCBudW1iZXIgM2RuYW1lY3QwM2ZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faNkZGVzY21Ub29sIG51bWJlciA0ZG5hbWVjdDA0ZnNjaGVtYXg2eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX19o2RkZXNjbVRvb2wgbnVtYmVyIDVkbmFtZWN0MDVmc2NoZW1heDZ7InR5cGUiOiJvYmplY3QiLCJwcm9wZXJ0aWVzIjp7IngiOnsidHlwZSI6InN0cmluZyJ9fX2jZGRlc2NtVG9vbCBudW1iZXIgNmRuYW1lY3QwNmZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faNkZGVzY21Ub29sIG51bWJlciA3ZG5hbWVjdDA3ZnNjaGVtYXg2eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX19o2RkZXNjbVRvb2wgbnVtYmVyIDhkbmFtZWN0MDhmc2NoZW1heDZ7InR5cGUiOiJvYmplY3QiLCJwcm9wZXJ0aWVzIjp7IngiOnsidHlwZSI6InN0cmluZyJ9fX2jZGRlc2NtVG9vbCBudW1iZXIgOWRuYW1lY3QwOWZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faNkZGVzY25Ub29sIG51bWJlciAxMGRuYW1lY3QxMGZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faNkZGVzY25Ub29sIG51bWJlciAxMWRuYW1lY3QxMWZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faNkZGVzY25Ub29sIG51bWJlciAxMmRuYW1lY3QxMmZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faNkZGVzY25Ub29sIG51bWJlciAxM2RuYW1lY3QxM2ZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faNkZGVzY25Ub29sIG51bWJlciAxNGRuYW1lY3QxNGZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faNkZGVzY25Ub29sIG51bWJlciAxNWRuYW1lY3QxNWZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faNkZGVzY25Ub29sIG51bWJlciAxNmRuYW1lY3QxNmZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faNkZGVzY25Ub29sIG51bWJlciAxN2RuYW1lY3QxN2ZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faNkZGVzY25Ub29sIG51bWJlciAxOGRuYW1lY3QxOGZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faNkZGVzY25Ub29sIG51bWJlciAxOWRuYW1lY3QxOWZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19fWhtZXNzYWdlc4GiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2Ymhp",
+    "loose": {
+      "head": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "t": "text",
+              "v": "You are a coding agent."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "desc": "Tool number 0",
+          "name": "t00",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 1",
+          "name": "t01",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 2",
+          "name": "t02",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 3",
+          "name": "t03",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 4",
+          "name": "t04",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 5",
+          "name": "t05",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 6",
+          "name": "t06",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 7",
+          "name": "t07",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 8",
+          "name": "t08",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 9",
+          "name": "t09",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 10",
+          "name": "t10",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 11",
+          "name": "t11",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 12",
+          "name": "t12",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 13",
+          "name": "t13",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 14",
+          "name": "t14",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 15",
+          "name": "t15",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 16",
+          "name": "t16",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 17",
+          "name": "t17",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 18",
+          "name": "t18",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 19",
+          "name": "t19",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgaJkcm9sZWZzeXN0ZW1lcGFydHOBomF0ZHRleHRhdndZb3UgYXJlIGEgY29kaW5nIGFnZW50LmV0b29sc5SjZGRlc2NtVG9vbCBudW1iZXIgMGRuYW1lY3QwMGZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaNkZGVzY21Ub29sIG51bWJlciAxZG5hbWVjdDAxZnNjaGVtYXg2eyJwcm9wZXJ0aWVzIjp7IngiOnsidHlwZSI6InN0cmluZyJ9fSwidHlwZSI6Im9iamVjdCJ9o2RkZXNjbVRvb2wgbnVtYmVyIDJkbmFtZWN0MDJmc2NoZW1heDZ7InByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19LCJ0eXBlIjoib2JqZWN0In2jZGRlc2NtVG9vbCBudW1iZXIgM2RuYW1lY3QwM2ZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaNkZGVzY21Ub29sIG51bWJlciA0ZG5hbWVjdDA0ZnNjaGVtYXg2eyJwcm9wZXJ0aWVzIjp7IngiOnsidHlwZSI6InN0cmluZyJ9fSwidHlwZSI6Im9iamVjdCJ9o2RkZXNjbVRvb2wgbnVtYmVyIDVkbmFtZWN0MDVmc2NoZW1heDZ7InByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19LCJ0eXBlIjoib2JqZWN0In2jZGRlc2NtVG9vbCBudW1iZXIgNmRuYW1lY3QwNmZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaNkZGVzY21Ub29sIG51bWJlciA3ZG5hbWVjdDA3ZnNjaGVtYXg2eyJwcm9wZXJ0aWVzIjp7IngiOnsidHlwZSI6InN0cmluZyJ9fSwidHlwZSI6Im9iamVjdCJ9o2RkZXNjbVRvb2wgbnVtYmVyIDhkbmFtZWN0MDhmc2NoZW1heDZ7InByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19LCJ0eXBlIjoib2JqZWN0In2jZGRlc2NtVG9vbCBudW1iZXIgOWRuYW1lY3QwOWZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaNkZGVzY25Ub29sIG51bWJlciAxMGRuYW1lY3QxMGZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaNkZGVzY25Ub29sIG51bWJlciAxMWRuYW1lY3QxMWZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaNkZGVzY25Ub29sIG51bWJlciAxMmRuYW1lY3QxMmZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaNkZGVzY25Ub29sIG51bWJlciAxM2RuYW1lY3QxM2ZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaNkZGVzY25Ub29sIG51bWJlciAxNGRuYW1lY3QxNGZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaNkZGVzY25Ub29sIG51bWJlciAxNWRuYW1lY3QxNWZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaNkZGVzY25Ub29sIG51bWJlciAxNmRuYW1lY3QxNmZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaNkZGVzY25Ub29sIG51bWJlciAxN2RuYW1lY3QxN2ZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaNkZGVzY25Ub29sIG51bWJlciAxOGRuYW1lY3QxOGZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaNkZGVzY25Ub29sIG51bWJlciAxOWRuYW1lY3QxOWZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifWhtZXNzYWdlc4GiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2Ymhp",
+    "keys": {
+      "0": {
+        "head": "0094aca860382f1ed0fcb1d823845efd83",
+        "sys": "009adbd8acf327846415a059b32e5cf0d7",
+        "tools": "009fabf3fa0952b97fe893d402ade1792e",
+        "msgs": [
+          "00f65bc0c1c387f45bc14311403bb2c8ff"
+        ],
+        "nodes": [
+          "00cbeaf95073dd2c8f7483dcb2e4a32b15"
+        ],
+        "loose_head": "00e178a2201a48b28509c7d2e2904cdcc6",
+        "loose_sys": "00c0620d5b9b256321567764e16e53943e",
+        "loose_tools": "00018f3a178fcb2e3c40fb24bbd9a91d65",
+        "loose_msgs": [
+          "000adb023d8185694814da98c5cec1f7ae"
+        ],
+        "loose_nodes": [
+          "00523bfcb0ecab3563e2500d87501185b2"
+        ],
+        "conv": "005d8c329ababc406750053216d4352fc0",
+        "tool_ids": [
+          "001699bb60e15cfc4fa64ffa6e8ac73c67",
+          "006684ee8c8b62265b6bf9836e14f145dc",
+          "00bb14abd17b8002e1124f2c22b9fbba37",
+          "00f5c48550ed63949b88c31077aadd2d07",
+          "002c0057f6c4d196510f1619587fbd86bd",
+          "0000a911ef31e3144de2089cd72148bebd",
+          "00ced29638ae67c682ec9c22feb380ba9d",
+          "00d50f06f973a662ef095bba76a4f6e23c",
+          "00aba7e1b56a46f848b2199a1dbacdde26",
+          "00ee8552c74a015784e566acdbd589a738",
+          "00cb6118c52e4dfd0102d303c19a602f63",
+          "0044a7d45f9bef7d04985b3ddd25a2650c",
+          "00d68bed382a924da2491f1d8e3c322292",
+          "00bda133e8cfb0e27bb9e07812be7ffc1f",
+          "00efbce6629c9d2444be4e28a111416172",
+          "005b06151556ef39c264d91451ab34799f",
+          "0059f51f92a0afe409f9c89af0fd786979",
+          "00ad4263191b330d267820402494cd919a",
+          "00f892bd4b49b0a8d019a3e4f87d0719d1",
+          "009664521e55dfeb411758c23ee2aef9ce"
+        ],
+        "loose_tool_ids": [
+          "00eed3b5ac002e5f2167b60299db59ac2a",
+          "00783cc1f6c6ad8707ed5dca792c413a15",
+          "00a592b948bdecfdbe65814c6291bbdc56",
+          "006ab2164d30f490337c37c924ab6f710c",
+          "005282bea0c43481436dc737df1983be57",
+          "0062c829a3cb0837a5ca97440edfb56f98",
+          "00a9725041ac19d784d67cc009990eb453",
+          "002604cdc5471d63e2f077f58a10af063c",
+          "0077e1fb2d70d6256cf5085605b1b9f71d",
+          "003a9e691d2141d97d9f74b95a00c60d0b",
+          "00295fa6927a9e4972ef35d301ec16ecf7",
+          "007fee4dd08770925acf96ccb30babbfd6",
+          "0032cc84b89f30b940b966ef170e48d0f4",
+          "00e73512bdfa1171209cb3c7d729759663",
+          "00a9763b30b45ab6a209982acc7bf9a48c",
+          "0025ac4ddc686bbf046a3dc02e5a9b43c4",
+          "00636a90dc8c07180aa309bca322dc48de",
+          "00b81eda2365b2e0efee26090abe103b27",
+          "004a4b731804e017c8866ee98c2f10d084",
+          "00a6e45c5c70e56c298e402f2364062205"
+        ],
+        "sys_parts": [
+          [
+            "00ff496cc770b6cf8a5c05f57f38af94c2"
+          ]
+        ],
+        "loose_sys_parts": [
+          [
+            "00c4c1a46245b111117476e1c561c534fa"
+          ]
+        ]
+      },
+      "255": {
+        "head": "ff0e0c6e016ecdd76e414fee3991a5af5f",
+        "sys": "ff1e94646babbfda1c8125377390d8985a",
+        "tools": "ff54a1bbd27d746d4c943332c6f68074b4",
+        "msgs": [
+          "ff94d761ff9208b6953b1caf9ff04000c8"
+        ],
+        "nodes": [
+          "ffb11f7a4b330617600934ec133b04a37a"
+        ],
+        "loose_head": "fff53b05c05eb23598f01f55b9b9346d5a",
+        "loose_sys": "ffdba2b693ed4ed1db1422df096d36ea0e",
+        "loose_tools": "ffc01b8cc042b2893c69ccad5d90ccc7de",
+        "loose_msgs": [
+          "ff31b472042385d2ed5a6caa6b7f036f91"
+        ],
+        "loose_nodes": [
+          "ffe9bc20b4de981ec871b99bdef84142bd"
+        ],
+        "conv": "ff6c54e1b985e1f98754fc31bfd5842edd",
+        "tool_ids": [
+          "ffca31afae760a8099e5d285b950bac4a4",
+          "ff22c5f2e9ff626477185ee24d6ec3ced9",
+          "ff13ec4d842387c838883ba28de0625a4f",
+          "ff2983a9f2313fd3ccaa202d31132bac64",
+          "ff69d2648ca45621fd3701ce8d862bd685",
+          "ff8045800be1f92bde55a96f5b10a54ef6",
+          "ff2f3e43f474d94619bf1626caf2926a7e",
+          "ff1f1aa13f8f54e1d05e40228823b9232a",
+          "ff1cb01695df9d60d26c817070ba878134",
+          "ff202ee2bb04fd95b12d08e817564512cc",
+          "ff48ba4ff89a3ea5a4b93a67b8d5d7d7bd",
+          "ff9782a10ec0a1dd3617c6ad74ff3f37a8",
+          "ffd4d02d9c712b0bc02f0440bddd240307",
+          "ff59ba8953b4c949ef61b18ae6264843b3",
+          "ff4749e36fcd4389bdf024b035318146bb",
+          "ffc73f0746ab319ed0459bf5232bd82bee",
+          "ffa41bbaf2b3a0fa5b78fd411c55d336b1",
+          "ff720e89e324841f874988279cbe61b856",
+          "ff60f12e2bdf062e3046dfc3ee9024c5c8",
+          "ffdfef0909f2250eec405f79feba1f02c5"
+        ],
+        "loose_tool_ids": [
+          "ffd6c74faa3a4e77659ef898ce153c081a",
+          "ffc930ee83741c7f8b914d4c3d5809c288",
+          "ff3b1c4d5e0dcf12f33264fee74fb638c4",
+          "ff3272de4ee44d6fabdaaf2e950907faad",
+          "ffc5476539929ec8a2309257255395ad21",
+          "ff4311f9183fe5da7e46f7a4e1334de191",
+          "ff2708e93fcf372132e7405821a57be1c1",
+          "ff0a0113da3cb2b5d9d27159384b9b1a7e",
+          "ff9917202e947e00ffa7ce0cdb39045c71",
+          "ffbac3c6493df2452e2689d719ca6d3238",
+          "ffc26938b66ed75c7a6b805bea7cc1088e",
+          "ff1b8f0884210c9a074d55da2c900a1805",
+          "ff77691567b48ae64a3b9357eb8cf24f5e",
+          "ff5624f06e58a2b01bc3965ac9a3421fa2",
+          "ff8ea6e7aa10cbf78af6ee122d3dc92ec7",
+          "ffe3a5895c25a752b639d332a3b7ee681f",
+          "ff8d2144a65441b69d1db54c1edb6ef9b8",
+          "ff091425d43e058ef2c3a6b48730b59fad",
+          "ff7d4e5b712846e103fd6670a8095e50fc",
+          "ffa143eb2ea81517e264116fba9a5a0637"
+        ],
+        "sys_parts": [
+          [
+            "ffb07a903e69280ad41bdd7908f87eef62"
+          ]
+        ],
+        "loose_sys_parts": [
+          [
+            "ff1b5c7d246842eee6be3cbf1972d0fc88"
+          ]
+        ]
+      }
+    }
+  },
+  "relations": [
+    {
+      "field": "tool_ids.0",
+      "other": "openai.chat/components-tools-20-baseline",
+      "same": false
+    },
+    {
+      "field": "tool_ids.19",
+      "other": "openai.chat/components-tools-20-baseline",
+      "same": false
+    }
+  ]
+}

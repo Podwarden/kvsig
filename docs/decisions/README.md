@@ -11,3 +11,4 @@ discussed.
 | [0003](0003-dialect-mappings.md) | Dialect mappings: Anthropic Messages and OpenAI Responses | proposed |
 | [0004](0004-test-vectors.md) | Test vectors: format, keys and the first set | proposed |
 | [0005](0005-developer-role-in-the-loose-form.md) | The developer role in the loose form (`loose/2`) | proposed |
+| [0006](0006-component-ids.md) | Component ids: one id per tool and per system block | proposed |

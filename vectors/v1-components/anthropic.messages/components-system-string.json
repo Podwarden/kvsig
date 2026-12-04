@@ -1,0 +1,147 @@
+{
+  "id": "anthropic.messages/components-system-string",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "anthropic.messages",
+  "category": "component-sys",
+  "description": "System as a string: one part id.",
+  "input": {
+    "model": "m",
+    "max_tokens": 64,
+    "system": "Only text.",
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "t": "text",
+              "v": "Only text."
+            }
+          ]
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgaJkcm9sZWZzeXN0ZW1lcGFydHOBomF0ZHRleHRhdmpPbmx5IHRleHQuZXRvb2xzgGhtZXNzYWdlc4GiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2Ymhp",
+    "loose": {
+      "head": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "t": "text",
+              "v": "Only text."
+            }
+          ]
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgaJkcm9sZWZzeXN0ZW1lcGFydHOBomF0ZHRleHRhdmpPbmx5IHRleHQuZXRvb2xzgGhtZXNzYWdlc4GiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2Ymhp",
+    "keys": {
+      "0": {
+        "head": "008e68df28f6c65e00a5ca5ac9d73a65c9",
+        "sys": "00395a12f852fdb80a4cd2d22486d24dfe",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "006ab68e2caa01601261dfe441a3bd1f2f"
+        ],
+        "nodes": [
+          "0047bebb5d3692b416970426ef68a388f0"
+        ],
+        "loose_head": "002df436fb27c459e32d4be430eb389574",
+        "loose_sys": "00cea08c139a78d95578d14d0c965ff0df",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "0030c8d514f10b514ce19f4962d66ed022"
+        ],
+        "loose_nodes": [
+          "0046284dd8866873280dbed00d369df8a1"
+        ],
+        "conv": "00b8c929c48bc3b74176eec34106dfacb2",
+        "tool_ids": [],
+        "loose_tool_ids": [],
+        "sys_parts": [
+          [
+            "00d119d27967d7a4b833e955227d06a504"
+          ]
+        ],
+        "loose_sys_parts": [
+          [
+            "00d23ce410b8b7b6f3d03cbd5d03a04690"
+          ]
+        ]
+      },
+      "255": {
+        "head": "ffd839af5110bc8854564e425fbed308a6",
+        "sys": "ff9c5a073ce1a0b3b6ce9450e0be5ad1c5",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ffc57fc60797f078abeac38d67d6aad3ef"
+        ],
+        "nodes": [
+          "ff402d3898dacf54751301714ec9d15e01"
+        ],
+        "loose_head": "ff648422017e1d0ab85d03c4522f1e6809",
+        "loose_sys": "ffe42e7bfae29c858c8112cb70dc5c3d2f",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "fff3f394cc6774553bf38b6cd1489fabfb"
+        ],
+        "loose_nodes": [
+          "ff55e246796e79b33281da172614f9abe5"
+        ],
+        "conv": "ffcae404be710d30895fbb11c563ec48a4",
+        "tool_ids": [],
+        "loose_tool_ids": [],
+        "sys_parts": [
+          [
+            "ff57196aa81be4dd7d12197fcd5549e0f2"
+          ]
+        ],
+        "loose_sys_parts": [
+          [
+            "ff43309fa3f0f1adb6a93a635ee5e60a5e"
+          ]
+        ]
+      }
+    }
+  },
+  "equivalent_to": [
+    "anthropic.messages/components-system-one-block"
+  ]
+}

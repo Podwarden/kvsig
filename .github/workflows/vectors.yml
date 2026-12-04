@@ -18,11 +18,14 @@ jobs:
         with:
           python-version: "3.12"
       - name: Hashes in manifest.json match the files
-        run: python conformance/run.py --manifest-only
+        run: |
+          python conformance/run.py --manifest-only
+          python conformance/run.py --manifest-only --vectors vectors/v1-components
       - name: Files are exactly what the generator produces
         run: |
           pip install cbor2
           python vectors/tools/generate.py --check
+          python vectors/tools/generate.py --set components --check
 
   conformance:
     name: runner against the Python adapter
@@ -33,6 +36,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: python conformance/run.py -v -- python conformance/adapters/python_adapter.py
+      - name: components extension (decision 0006)
+        run: python conformance/run.py -v --vectors vectors/v1-components -- python conformance/adapters/python_adapter.py
 
   xcheck:
     name: independent re-derivation (cbor2, hand-built HMAC)
@@ -44,6 +49,7 @@ jobs:
           python-version: "3.12"
       - run: pip install cbor2
       - run: python vectors/tools/xcheck.py
+      - run: python vectors/tools/xcheck.py --vectors vectors/v1-components
 
   lint:
     runs-on: ubuntu-latest

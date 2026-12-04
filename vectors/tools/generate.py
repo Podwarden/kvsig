@@ -4,6 +4,9 @@
     python vectors/tools/generate.py           write vectors/v1 and manifest.json
     python vectors/tools/generate.py --check   regenerate in memory, fail on any difference
 
+With ``--set components`` it builds ``vectors/v1-components`` instead: the
+component-id extension (decision 0006), from ``cases_components.py``.
+
 Needs cbor2 (to render the canonical form as readable JSON). Format: see
 docs/decisions/0004-test-vectors.md.
 """
@@ -24,6 +27,7 @@ sys.path.insert(0, str(ROOT / "conformance" / "adapters"))
 sys.path.insert(0, str(ROOT / "python" / "src"))
 
 import cases  # noqa: E402
+import cases_components  # noqa: E402
 import cases_hand  # noqa: E402, F401
 import cases_reply  # noqa: E402, F401
 import cbor2  # noqa: E402
@@ -43,6 +47,35 @@ TEST_KEYS = [
 for _k in TEST_KEYS:
     _k["key_b64"] = base64.b64encode(bytes.fromhex(_k["key_hex"])).decode()
 DEFAULT_MAX = kvsig.DEFAULT_MAX_BYTES
+
+#: Vector sets: output directory, cases, cross-dialect groups, extension name.
+SETS: dict[str, dict[str, Any]] = {
+    "v1": {"out": OUT, "cases": cases.CASES, "groups": cases.GROUPS, "extension": None},
+    "components": {
+        "out": ROOT / "vectors" / "v1-components",
+        "cases": cases_components.CASES,
+        "groups": cases_components.GROUPS,
+        "extension": "components",
+        "revision": "0.1",
+    },
+}
+
+
+def pick(ks: dict[str, Any], field: str) -> Any:
+    """A relation's value: ``name``, ``name.i``, ``name.i.j``, ``name.a:b``, and a
+    ``multiset:`` prefix that compares a list ignoring its order."""
+    multiset = field.startswith("multiset:")
+    if multiset:
+        field = field[len("multiset:") :]
+    name, *path = field.split(".")
+    v = ks[name]
+    for step in path:
+        if ":" in step:
+            lo, hi = step.split(":")
+            v = v[int(lo) : int(hi)]
+        else:
+            v = v[int(step)]
+    return sorted(v) if multiset else v
 
 
 def render(o: Any) -> Any:
@@ -68,7 +101,7 @@ def fail(msg: str) -> None:
     raise SystemExit(f"generate: {msg}")
 
 
-def build(c: dict[str, Any]) -> dict[str, Any]:
+def build(c: dict[str, Any], extension: str | None = None) -> dict[str, Any]:
     v: dict[str, Any] = {
         "id": c["id"],
         "spec": SPEC,
@@ -139,6 +172,7 @@ def build(c: dict[str, Any]) -> dict[str, Any]:
                     "key_b64": k["key_b64"],
                     "epoch": k["epoch"],
                     "scope_b64": scope["scope_b64"],
+                    **({"components": True} if extension == "components" else {}),
                 }
             )
             exp["keys"][str(k["epoch"])] = r["ids"]
@@ -191,27 +225,29 @@ def check_relations(vs: dict[str, dict[str, Any]]) -> None:
                 fail(f"{v['id']}: unknown relation target {rel['other']}")
             if v["expect"].get("none") or w["expect"].get("none"):
                 fail(f"{v['id']}: relation on a no-ids vector")
+            other_field = rel.get("other_field", rel["field"])
             for epoch, ks in v["expect"]["keys"].items():
-                same = ks[rel["field"]] == w["expect"]["keys"][epoch][rel["field"]]
+                same = pick(ks, rel["field"]) == pick(w["expect"]["keys"][epoch], other_field)
                 if same != rel["same"]:
                     fail(
                         f"{v['id']}: relation {rel['field']} vs {rel['other']} "
-                        f"expected same={rel['same']}, got {same}"
+                        f"{other_field} expected same={rel['same']}, got {same}"
                     )
 
 
-def generate() -> dict[str, bytes]:
-    ids = [c["id"] for c in cases.CASES]
+def generate(name: str = "v1") -> dict[str, bytes]:
+    st = SETS[name]
+    ids = [c["id"] for c in st["cases"]]
     dup = {i for i in ids if ids.count(i) > 1}
     if dup:
         fail(f"duplicate case ids: {sorted(dup)}")
     vs: dict[str, dict[str, Any]] = {}
-    for c in cases.CASES:
-        v = build(c)
+    for c in st["cases"]:
+        v = build(c, st["extension"])
         v["relations"] = list(c["relations"])
         vs[v["id"]] = v
     # cross-dialect equivalence: every group shares one canonical form
-    for g in cases.GROUPS:
+    for g in st["groups"]:
         outs = {json.dumps(vs[i]["expect"].get("canonical_bytes_b64")) for i in g}
         if len(outs) != 1:
             fail(f"not equivalent across dialects: {g}")
@@ -253,46 +289,52 @@ def generate() -> dict[str, bytes]:
                 "category": v["category"],
             }
         )
-    manifest = {
+    manifest: dict[str, Any] = {
         "spec": SPEC,
         "format": FORMAT,
         "loose": "loose/1",
         "status": "draft",
-        "revision": REVISION,
-        "keys": TEST_KEYS,
-        "count": len(entries),
-        "files": entries,
+        "revision": st.get("revision", REVISION),
     }
+    if st["extension"]:
+        # An extension set: only implementations that declare the extension run it.
+        manifest["extension"] = st["extension"]
+        manifest["decision"] = "docs/decisions/0006-component-ids.md"
+    manifest.update({"keys": TEST_KEYS, "count": len(entries), "files": entries})
     files["manifest.json"] = dump(manifest)
     return files
 
 
 def main() -> int:
-    files = generate()
+    name = "v1"
+    if "--set" in sys.argv:
+        name = sys.argv[sys.argv.index("--set") + 1]
+    out = SETS[name]["out"]
+    files = generate(name)
     if "--check" in sys.argv:
         bad = []
-        on_disk = {p.relative_to(OUT).as_posix() for p in OUT.rglob("*.json")}
+        on_disk = {p.relative_to(out).as_posix() for p in out.rglob("*.json")}
         for path in sorted(on_disk - set(files)):
             bad.append(f"stale file: {path}")
         for path, data in sorted(files.items()):
-            f = OUT / path
+            f = out / path
             if not f.is_file():
                 bad.append(f"missing: {path}")
             elif f.read_bytes() != data:
                 bad.append(f"differs: {path}")
         if bad:
-            print("vectors/v1 does not match the generator; run vectors/tools/generate.py")
+            print(f"{out.name} does not match the generator; run vectors/tools/generate.py")
             print(*bad[:40], sep="\n  ")
             return 1
-        print(f"vectors/v1 is up to date ({len(files) - 1} vectors)")
+        print(f"{out.name} is up to date ({len(files) - 1} vectors)")
         return 0
-    for p in OUT.rglob("*.json"):
+    for p in out.rglob("*.json"):
         p.unlink()
     for path, data in files.items():
-        f = OUT / path
+        f = out / path
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(data)
-    print(f"wrote {len(files) - 1} vectors and manifest.json to {OUT}")
+    print(f"wrote {len(files) - 1} vectors and manifest.json to {out}")
     return 0
 
 
