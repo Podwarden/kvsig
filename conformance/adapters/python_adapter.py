@@ -63,6 +63,7 @@ def handle(req: dict[str, Any]) -> dict[str, Any]:
             "spec": kvsig.SPEC_LABEL,
             "levels": LEVELS,
             "dialects": DIALECTS,
+            "extensions": ["components"],
         }
     if op == "scope":
         tenant = req.get("tenant_b64")
@@ -102,6 +103,18 @@ def handle(req: dict[str, Any]) -> dict[str, Any]:
                 "loose_msgs": list(i.loose_msgs),
                 "loose_nodes": list(i.loose_nodes),
                 "conv": i.conv,
+                # Component ids (decision 0006) only when asked for, so the
+                # answers for vectors/v1 stay exactly what they were.
+                **(
+                    {
+                        "tool_ids": list(i.tool_ids),
+                        "loose_tool_ids": list(i.loose_tool_ids),
+                        "sys_parts": [list(x) for x in i.sys_parts],
+                        "loose_sys_parts": [list(x) for x in i.loose_sys_parts],
+                    }
+                    if req.get("components")
+                    else {}
+                ),
             },
         }
     if op == "reply_id":

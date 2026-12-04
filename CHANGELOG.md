@@ -30,6 +30,23 @@ Where the interpreter differs (`b64decode(validate=True)`, the `json.loads`
 nesting limit, `str.lower` tables) the native backend follows the running
 interpreter; see `rust/README.md`.
 
+### Component ids (decision 0006, proposed)
+
+The Python package returns four new fields on `Ids`: `tool_ids` and
+`loose_tool_ids` (one id per tool, in the order of `tools`), and `sys_parts`
+and `loose_sys_parts` (one id per part of each head message, so one per
+Anthropic `system` block). They are additive: no existing id or vector
+changes, and `vectors/v1` is byte-identical. They are pinned by a separate
+vector set, `vectors/v1-components` (23 vectors, manifest
+`"extension": "components"`), which the conformance runner runs only for an
+adapter that declares the `components` extension. `xcheck.py` re-derives them
+independently. Component ids are for identity and diagnostics, not prefix-cache
+keys. The Rust core returns them too: `kvsig-native` passes
+`vectors/v1-components` in pure Rust and through the conformance runner, and
+its native interface version goes to 2 (`NATIVE_ABI` / `ABI`), so a `kvsig`
+with component ids never loads a `kvsig_native` without them. `@kvsig/core`
+does not return them yet.
+
 ### @kvsig/core 0.1.0 (TypeScript, draft 0.1 of `kvsig/1`)
 
 A second, independent implementation in TypeScript, in `js/`, for npm as

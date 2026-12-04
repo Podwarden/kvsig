@@ -1,0 +1,201 @@
+{
+  "id": "openai.chat/components-head-two-messages",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "openai.chat",
+  "category": "component-sys",
+  "description": "Two head messages: one list of part ids per message, the outer index follows the head.",
+  "input": {
+    "model": "m",
+    "messages": [
+      {
+        "role": "system",
+        "content": [
+          {
+            "type": "text",
+            "text": "A"
+          },
+          {
+            "type": "text",
+            "text": "B"
+          }
+        ]
+      },
+      {
+        "role": "developer",
+        "content": "C"
+      },
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "t": "text",
+              "v": "A"
+            },
+            {
+              "t": "text",
+              "v": "B"
+            }
+          ]
+        },
+        {
+          "role": "developer",
+          "parts": [
+            {
+              "t": "text",
+              "v": "C"
+            }
+          ]
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgqJkcm9sZWZzeXN0ZW1lcGFydHOComF0ZHRleHRhdmFBomF0ZHRleHRhdmFComRyb2xlaWRldmVsb3BlcmVwYXJ0c4GiYXRkdGV4dGF2YUNldG9vbHOAaG1lc3NhZ2VzgaJkcm9sZWR1c2VyZXBhcnRzgaJhdGR0ZXh0YXZiaGk=",
+    "loose": {
+      "head": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "t": "text",
+              "v": "A"
+            },
+            {
+              "t": "text",
+              "v": "B"
+            }
+          ]
+        },
+        {
+          "role": "developer",
+          "parts": [
+            {
+              "t": "text",
+              "v": "C"
+            }
+          ]
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgqJkcm9sZWZzeXN0ZW1lcGFydHOComF0ZHRleHRhdmFBomF0ZHRleHRhdmFComRyb2xlaWRldmVsb3BlcmVwYXJ0c4GiYXRkdGV4dGF2YUNldG9vbHOAaG1lc3NhZ2VzgaJkcm9sZWR1c2VyZXBhcnRzgaJhdGR0ZXh0YXZiaGk=",
+    "keys": {
+      "0": {
+        "head": "00c4450178c49ab154d9159a263a083e67",
+        "sys": "002a876f02d545baa4a946588372edc6e1",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "006ab68e2caa01601261dfe441a3bd1f2f"
+        ],
+        "nodes": [
+          "00e2c82f3cf70af5a70662037215f6aa14"
+        ],
+        "loose_head": "0020dc49ddb99c3ab406492a1757c78dfb",
+        "loose_sys": "007ee1fcc4217ab4c81394754fca9ed4ab",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "0030c8d514f10b514ce19f4962d66ed022"
+        ],
+        "loose_nodes": [
+          "002e4c7f830ae4dd554eb864c3709875af"
+        ],
+        "conv": "0055cd67d89b8540814e5e87fa8b6aae3f",
+        "tool_ids": [],
+        "loose_tool_ids": [],
+        "sys_parts": [
+          [
+            "00e0bb511454017e5c740076b1bc64cfcb",
+            "00f897cfbdeedc7860caf4124f027d8a6c"
+          ],
+          [
+            "007198d2afd521695e8c52697349dd310e"
+          ]
+        ],
+        "loose_sys_parts": [
+          [
+            "0068f4ff9be1e0400353238021a1c61db0",
+            "00289413bae91c12eedb3cbaf127aa7dc3"
+          ],
+          [
+            "00ccc78ce8c935151deb4f26cd00cd8318"
+          ]
+        ]
+      },
+      "255": {
+        "head": "fffd3181099f3a56e4479631a27244b982",
+        "sys": "ff6de834f8c6908ec99f39a71d9280d846",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ffc57fc60797f078abeac38d67d6aad3ef"
+        ],
+        "nodes": [
+          "ff45f8eed2c399dd20442f402fc2f63256"
+        ],
+        "loose_head": "ff793b2cfd8592059dc93ac1e56aa17799",
+        "loose_sys": "ff769f2bf9e97a60b7ef9b5e6f0eabfc72",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "fff3f394cc6774553bf38b6cd1489fabfb"
+        ],
+        "loose_nodes": [
+          "ff61ab1277aa6311c4c3f034733ff9cd88"
+        ],
+        "conv": "ffce0c4d249a88f437252462f6e075dec5",
+        "tool_ids": [],
+        "loose_tool_ids": [],
+        "sys_parts": [
+          [
+            "ff411781eb09087e2cb7bb4497e9ee2d6a",
+            "ff050c411da8fa9d9b55dccd7133da8e65"
+          ],
+          [
+            "ff4d6ba85fe15ca04bad5a891e8561f7ee"
+          ]
+        ],
+        "loose_sys_parts": [
+          [
+            "ff928672cb1b7ac5e4e19b88437209faac",
+            "ff98a16103e1a2cdf58f9955d297e6b9cd"
+          ],
+          [
+            "ffe8f528d7bce5d8ad4b9d00664109c6f2"
+          ]
+        ]
+      }
+    }
+  }
+}

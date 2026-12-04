@@ -165,6 +165,16 @@ pub fn encode_map1(key: &'static str, list: &[V]) -> Result<Vec<u8>, Error> {
     Ok(out)
 }
 
+/// The CBOR of `{key: value}` with one value (component ids, decision 0006).
+pub fn encode_map_one(key: &'static str, v: &V) -> Result<Vec<u8>, Error> {
+    let mut out = Vec::new();
+    head(5, 1, &mut out);
+    head(3, key.len() as u64, &mut out);
+    out.extend_from_slice(key.as_bytes());
+    enc(v, 1, &mut out)?;
+    Ok(out)
+}
+
 /// The CBOR of `{"head": head, "tools": tools}` (keys sort: head, tools).
 pub fn encode_head_payload(head_l: &[V], tools: &[V]) -> Result<Vec<u8>, Error> {
     let mut out = Vec::new();

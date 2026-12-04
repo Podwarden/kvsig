@@ -1,0 +1,158 @@
+{
+  "id": "openai.chat/components-head-developer-role",
+  "spec": "kvsig/1",
+  "level": 2,
+  "dialect": "openai.chat",
+  "category": "component-sys",
+  "description": "The same text with role developer: exact and loose/1 part ids differ (the role is in the payload).",
+  "input": {
+    "model": "m",
+    "messages": [
+      {
+        "role": "developer",
+        "content": "S"
+      },
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [
+        {
+          "role": "developer",
+          "parts": [
+            {
+              "t": "text",
+              "v": "S"
+            }
+          ]
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgaJkcm9sZWlkZXZlbG9wZXJlcGFydHOBomF0ZHRleHRhdmFTZXRvb2xzgGhtZXNzYWdlc4GiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2Ymhp",
+    "loose": {
+      "head": [
+        {
+          "role": "developer",
+          "parts": [
+            {
+              "t": "text",
+              "v": "S"
+            }
+          ]
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgaJkcm9sZWlkZXZlbG9wZXJlcGFydHOBomF0ZHRleHRhdmFTZXRvb2xzgGhtZXNzYWdlc4GiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2Ymhp",
+    "keys": {
+      "0": {
+        "head": "00f05fc70502e8b50bd3e985dd07680f1a",
+        "sys": "004fe99271c78f25c07ff8f1fa37c029de",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "006ab68e2caa01601261dfe441a3bd1f2f"
+        ],
+        "nodes": [
+          "00340b5af98a1ad85e0d64108e32579a56"
+        ],
+        "loose_head": "003f7e36b05bd4c2936c85913afe2617ed",
+        "loose_sys": "008a6258ae33ffbf73bbe94d6e98400d03",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "0030c8d514f10b514ce19f4962d66ed022"
+        ],
+        "loose_nodes": [
+          "003487298491f4b25146f173e75bdd5744"
+        ],
+        "conv": "00ad40c521f23b5b740b0525d05e1159a0",
+        "tool_ids": [],
+        "loose_tool_ids": [],
+        "sys_parts": [
+          [
+            "00ce918e75bc3cc26d9876c05b9523fdbf"
+          ]
+        ],
+        "loose_sys_parts": [
+          [
+            "00688f3d6b4d452418a3c30633cfc588ba"
+          ]
+        ]
+      },
+      "255": {
+        "head": "ff1a474ba9ffcc2f065827ca91c9b22fbd",
+        "sys": "ffc7852e17380c0ee7433bea249899d911",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ffc57fc60797f078abeac38d67d6aad3ef"
+        ],
+        "nodes": [
+          "ff23ac04186fdcc37c2a55e9de13595c19"
+        ],
+        "loose_head": "ff2a4d71a4a22cfc5f945b19ff64a1ebb0",
+        "loose_sys": "ff8ba17d00431418e94d87099e346ae59a",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "fff3f394cc6774553bf38b6cd1489fabfb"
+        ],
+        "loose_nodes": [
+          "ff11a97d354b8e2a20fa7c73d89451c5ed"
+        ],
+        "conv": "ff65f680953712495d168a4739d1a21b0d",
+        "tool_ids": [],
+        "loose_tool_ids": [],
+        "sys_parts": [
+          [
+            "ffd1f158d4e732195561124200939faf9a"
+          ]
+        ],
+        "loose_sys_parts": [
+          [
+            "ff02943f8506db429fbc926046b2830cff"
+          ]
+        ]
+      }
+    }
+  },
+  "relations": [
+    {
+      "field": "sys_parts",
+      "other": "openai.chat/components-head-system-role",
+      "same": false
+    },
+    {
+      "field": "loose_sys_parts",
+      "other": "openai.chat/components-head-system-role",
+      "same": false
+    }
+  ]
+}

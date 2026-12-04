@@ -1,0 +1,146 @@
+{
+  "id": "openai.chat/components-tool-schema-order-ab",
+  "spec": "kvsig/1",
+  "level": 2,
+  "dialect": "openai.chat",
+  "category": "component-tools",
+  "description": "Schema members in another order: the exact tool id differs, the loose tool id is equal.",
+  "input": {
+    "model": "m",
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "t00",
+          "description": "Tool number 0",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              },
+              "b": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [],
+      "tools": [
+        {
+          "desc": "Tool number 0",
+          "name": "t00",
+          "schema": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"integer\"}}}"
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgGV0b29sc4GjZGRlc2NtVG9vbCBudW1iZXIgMGRuYW1lY3QwMGZzY2hlbWF4TXsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsiYSI6eyJ0eXBlIjoic3RyaW5nIn0sImIiOnsidHlwZSI6ImludGVnZXIifX19aG1lc3NhZ2VzgaJkcm9sZWR1c2VyZXBhcnRzgaJhdGR0ZXh0YXZiaGk=",
+    "loose": {
+      "head": [],
+      "tools": [
+        {
+          "desc": "Tool number 0",
+          "name": "t00",
+          "schema": "{\"properties\":{\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"integer\"}},\"type\":\"object\"}"
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgGV0b29sc4GjZGRlc2NtVG9vbCBudW1iZXIgMGRuYW1lY3QwMGZzY2hlbWF4TXsicHJvcGVydGllcyI6eyJhIjp7InR5cGUiOiJzdHJpbmcifSwiYiI6eyJ0eXBlIjoiaW50ZWdlciJ9fSwidHlwZSI6Im9iamVjdCJ9aG1lc3NhZ2VzgaJkcm9sZWR1c2VyZXBhcnRzgaJhdGR0ZXh0YXZiaGk=",
+    "keys": {
+      "0": {
+        "head": "000ef526d0019ad5b3a0afb5a59e940c30",
+        "sys": "00522fa71ad8593b94f64ea89784b931e7",
+        "tools": "00e026274dad202baa904bcc30c304901d",
+        "msgs": [
+          "006ab68e2caa01601261dfe441a3bd1f2f"
+        ],
+        "nodes": [
+          "00cef29953c540e7472f0e658c72de4fbf"
+        ],
+        "loose_head": "001b34a361db61cede83464e2d10e39a2a",
+        "loose_sys": "00b7730351410e86aef84f91a7e148655b",
+        "loose_tools": "00dd9aeccf2850cfda14075e842a662853",
+        "loose_msgs": [
+          "0030c8d514f10b514ce19f4962d66ed022"
+        ],
+        "loose_nodes": [
+          "00bc288aef00747fe71e1220b3c322d57b"
+        ],
+        "conv": "000ebaf0b536f7e0dec6ee252d7f5bced8",
+        "tool_ids": [
+          "0028fbdd54245d4fd863bca80caf92aeb4"
+        ],
+        "loose_tool_ids": [
+          "0077f8cb86f7cb054730dec4ff78fd028c"
+        ],
+        "sys_parts": [],
+        "loose_sys_parts": []
+      },
+      "255": {
+        "head": "ffbfa5a9f8914f2f87ae29ee3132e76d08",
+        "sys": "ffda361a7c7fa035d99d90582725a347cb",
+        "tools": "ff574bd3b86e34de5ec82f2ac71abe1d02",
+        "msgs": [
+          "ffc57fc60797f078abeac38d67d6aad3ef"
+        ],
+        "nodes": [
+          "ff7ca503337afb3e76dc7b52f6d6059f4f"
+        ],
+        "loose_head": "ff22118f8e505dec1b4304f92cd5be4991",
+        "loose_sys": "ffca461561fd7aa254808883375d828b00",
+        "loose_tools": "ff594863eddd38507f56fef07f328d50d5",
+        "loose_msgs": [
+          "fff3f394cc6774553bf38b6cd1489fabfb"
+        ],
+        "loose_nodes": [
+          "fff5e35294ae0194907ddb82f904f7474c"
+        ],
+        "conv": "ffc1109d357db1ec0cb0ca4f9c6382b713",
+        "tool_ids": [
+          "ff71591c0ebca89b6c917993b0ecd11eea"
+        ],
+        "loose_tool_ids": [
+          "ff24226dbefc11eb92fec7b1bb9e490a99"
+        ],
+        "sys_parts": [],
+        "loose_sys_parts": []
+      }
+    }
+  }
+}
