@@ -232,3 +232,25 @@ def test_cache_hit_refreshes_recency():
     c.release(c.acquire([b"c0", b"c1"]))
     assert c.hit([b"a0", b"a1"]) == 2
     assert c.hit([b"b0", b"b1"]) == 0
+
+
+def test_hit_capped_below_full_prompt(tok):
+    """A fully cached, block-aligned prompt still recomputes its last block, as in vLLM."""
+    body = next(
+        b
+        for n in range(40, 80)
+        if len(
+            tok.prompt_tokens(
+                b := {"model": "bench", "messages": [{"role": "user", "content": words(0, n)}]}
+            )
+        )
+        % BLOCK
+        == 0
+    )
+    turns = tuple(Turn("s", k, body, 0, output_tokens=1) for k in range(2))
+    recs = simulate(
+        [(0.0, Session("s", "s", "test", turns))], policy("RR", 1), settings(), const_gap(), tok
+    )
+    n = len(tok.prompt_tokens(body))
+    assert recs[0].prompt_tokens == recs[1].prompt_tokens == n
+    assert recs[1].cached_tokens == n - BLOCK

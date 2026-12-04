@@ -158,7 +158,9 @@ def simulate(
         # hashes live only on the running request, so memory stays bounded
         tokens = tok.prompt_tokens(r.session.turns[r.turn].body)
         n_tokens, hashes = len(tokens), block_hashes(tokens, s.block)
-        cached = rep.cache.hit(hashes) * s.block
+        # as vLLM: a hit never covers the whole prompt; the last token is always computed
+        hit = min(rep.cache.hit(hashes), max(0, n_tokens - 1) // s.block)
+        cached = hit * s.block
         r.held = rep.cache.acquire(hashes)
         rep.running += 1
         first = now + s.a + s.b * (n_tokens - cached)
