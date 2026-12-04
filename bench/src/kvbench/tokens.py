@@ -6,9 +6,11 @@ import copy
 import hashlib
 import json
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 
 from jinja2 import TemplateError
+from jinja2.ext import loopcontrols
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 from tokenizers import Tokenizer as HFTokenizer
 
@@ -21,6 +23,17 @@ def _tojson(value, ensure_ascii=False, indent=None, sort_keys=False):
 
 def _raise_exception(message):
     raise TemplateError(message)
+
+
+def _special_token(value) -> str:
+    """A special token in tokenizer_config.json is a string or {"content": ...}."""
+    if isinstance(value, dict):
+        return value.get("content") or ""
+    return value or ""
+
+
+def _strftime_now(fmt: str) -> str:
+    return datetime.now().strftime(fmt)
 
 
 def _select_template(raw: str | list | None) -> str:
@@ -54,19 +67,37 @@ class Tokenizer:
         tok_json = Path(hf_hub_download(model_id, "tokenizer.json", revision=revision))
         cfg_path = hf_hub_download(model_id, "tokenizer_config.json", revision=revision)
         cfg = json.loads(Path(cfg_path).read_text())
-        self._setup(tok_json, _select_template(cfg.get("chat_template")))
+        self._setup(
+            tok_json,
+            _select_template(cfg.get("chat_template")),
+            _special_token(cfg.get("bos_token")),
+            _special_token(cfg.get("eos_token")),
+        )
 
     @classmethod
-    def from_files(cls, tokenizer_json: Path, chat_template: str) -> Tokenizer:
+    def from_files(
+        cls,
+        tokenizer_json: Path,
+        chat_template: str,
+        bos_token: str = "",
+        eos_token: str = "",
+    ) -> Tokenizer:
         self = cls.__new__(cls)
-        self._setup(tokenizer_json, chat_template)
+        self._setup(tokenizer_json, chat_template, bos_token, eos_token)
         return self
 
-    def _setup(self, tokenizer_json: Path, chat_template: str) -> None:
+    def _setup(
+        self, tokenizer_json: Path, chat_template: str, bos_token: str, eos_token: str
+    ) -> None:
         self._tok = HFTokenizer.from_file(str(tokenizer_json))
-        env = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True)
+        self._bos, self._eos = bos_token, eos_token
+        # same environment options and helpers transformers gives chat templates
+        env = ImmutableSandboxedEnvironment(
+            trim_blocks=True, lstrip_blocks=True, extensions=[loopcontrols]
+        )
         env.filters["tojson"] = _tojson
         env.globals["raise_exception"] = _raise_exception
+        env.globals["strftime_now"] = _strftime_now
         self._template = env.from_string(chat_template)
 
     def render(self, body: dict, add_generation_prompt: bool = True) -> str:
@@ -74,6 +105,8 @@ class Tokenizer:
             messages=_parsed_arguments(body["messages"]),
             tools=body.get("tools") or None,
             add_generation_prompt=add_generation_prompt,
+            bos_token=self._bos,
+            eos_token=self._eos,
         )
 
     def prompt_tokens(self, body: dict, add_generation_prompt: bool = True) -> list[int]:

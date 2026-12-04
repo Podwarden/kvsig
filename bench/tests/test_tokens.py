@@ -90,8 +90,22 @@ def test_prompt_tokens_generation_prompt_and_tools(tok, session):
 
 def test_tool_call_arguments_render_as_objects(tok, session):
     # the template sees parsed arguments (as vLLM passes them), not a JSON string
-    body = session.turns[1].body
-    assert tok.render(body)[-200:].count('\\"') == 0
+    rendered = tok.render(session.turns[1].body)
+    assert 'CALL execute_bash {"command": "ls"}' in rendered
+    assert "\\" not in rendered
+
+
+def test_bos_token_and_loopcontrols(tok, tmp_path):
+    path = tmp_path / "tokenizer.json"
+    tok._tok.save(str(path))
+    tpl = (
+        "{{ bos_token }}{% for m in messages %}{% if m.role == 'system' %}{% continue %}{% endif %}"
+        "{{ m.content }}{% break %}{% endfor %}{{ eos_token }}{{ strftime_now('%Y') | length }}"
+    )
+    t = Tokenizer.from_files(path, tpl, bos_token="<s>", eos_token="</s>")
+    body = {"messages": [{"role": "system", "content": "x"}, {"role": "user", "content": "hi"}]}
+    assert t.render(body) == "<s>hi</s>4"
+    assert Tokenizer.from_files(path, tpl).render(body) == "hi4"
 
 
 def test_fill_output_tokens(tok, session):
