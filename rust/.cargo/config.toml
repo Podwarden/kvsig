@@ -1,0 +1,7 @@
+# A Python extension module leaves the interpreter's symbols to be resolved at
+# load time. maturin passes this itself; plain `cargo build`/`cargo test` need it.
+[target.aarch64-apple-darwin]
+rustflags = ["-C", "link-arg=-undefined", "-C", "link-arg=dynamic_lookup"]
+
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "link-arg=-undefined", "-C", "link-arg=dynamic_lookup"]

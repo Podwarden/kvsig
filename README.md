@@ -108,7 +108,7 @@ vendor-neutral home.
 | [`vectors/`](vectors/) | Test vectors, one directory per spec version |
 | [`python/`](python/) | Reference implementation (pure Python), released on PyPI as `kvsig` |
 | [`js/`](js/) | Independent TypeScript implementation, for npm as `@kvsig/core` |
-| [`rust/`](rust/) | Rust core, with Python bindings through PyO3 (not released yet) |
+| [`rust/`](rust/) | Rust core with PyO3 bindings: `kvsig-native`, a drop-in accelerator for the Python package (not released yet) |
 | [`conformance/`](conformance/) | Runner that checks any implementation against the vectors |
 | [`docs/reading-the-ids.md`](docs/reading-the-ids.md) | What each id identifies, and how to tell what changed between two requests |
 | [`docs/decisions/`](docs/decisions/) | Recorded design decisions |
