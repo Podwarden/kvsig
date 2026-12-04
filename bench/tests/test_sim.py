@@ -3,7 +3,7 @@ from dataclasses import asdict
 import pytest
 from kvbench.policies import Decision, make
 from kvbench.sim import PrefixCache, SimSettings, draw_gaps, simulate
-from kvbench.tokens import Tokenizer, block_hashes
+from kvbench.tokens import Tokenizer, TurnTable, block_hashes, block_hashes64
 from kvbench.workload import Session, Turn, gap_sampler, schedule
 from kvsig import TEST_KEY
 from tokenizers import Tokenizer as HFTokenizer
@@ -346,3 +346,81 @@ def _gap_draws_before_routing(sched, inner, tok):
 def test_max_seqs_must_be_positive(tok):
     with pytest.raises(ValueError, match="max_seqs"):
         simulate([], policy("RR", 1), settings(max_seqs=0), const_gap(), tok)
+
+
+def test_block_hashes64_is_prefix_of_chained_sha256():
+    toks = list(range(100, 100 + 70))
+    full = block_hashes(toks, 16)
+    short = block_hashes64(toks, 16)
+    assert short.dtype.name == "uint64"
+    assert [int(x) for x in short] == [int.from_bytes(h[:8], "little") for h in full]
+    assert len(block_hashes64(list(range(15)), 16)) == 0
+
+
+def test_turn_table_lookup(tok):
+    s = session("s", 0, 3)
+    table = TurnTable.build([s], tok, 16)
+    for k, t in enumerate(s.turns):
+        n, hs = table.get("s", k)
+        toks = tok.prompt_tokens(t.body)
+        assert n == len(toks)
+        assert list(hs) == list(block_hashes64(toks, 16))
+    assert table.block == 16
+
+
+def policies_with_tok(name, n, tok, table=None):
+    return make(name, n, guard=1.5, key=TEST_KEY, tokenizer=tok, token_table=table)
+
+
+def stripped(recs):
+    return [{**asdict(r), "route_us": None} for r in recs]
+
+
+@pytest.mark.parametrize("name", ["RR", "LL", "HDR", "KC", "KP", "TOK"])
+def test_table_gives_identical_records(tok, name):
+    sessions = [session(f"s{i}", i * 300, 4) for i in range(6)]
+    sched = schedule(sessions, rate_per_s=2.0, seed=7)
+    st = settings(replicas=3, max_seqs=2, cache_tokens=1600)
+    table = TurnTable.build(sessions, tok, st.block)
+    plain = simulate(sched, policies_with_tok(name, 3, tok), st, gap_sampler(0.0, 1.0, seed=7), tok)
+    fast = simulate(
+        sched,
+        policies_with_tok(name, 3, None, table),
+        st,
+        gap_sampler(0.0, 1.0, seed=7),
+        None,
+        table=table,
+    )
+    assert any(r.cached_tokens for r in plain)
+    assert stripped(plain) == stripped(fast)
+
+
+def test_table_block_must_match_settings(tok):
+    s = session("s", 0, 2)
+    table = TurnTable.build([s], tok, 8)
+    with pytest.raises(ValueError, match="block"):
+        simulate([(0.0, s)], policy("RR", 1), settings(), const_gap(), None, table=table)
+
+
+def test_tok_with_table_does_not_tokenize(tok):
+    s = session("s", 0, 2)
+    table = TurnTable.build([s], tok, 16)
+
+    class Boom:
+        def prompt_tokens(self, *a, **k):
+            raise AssertionError("tokenized")
+
+    recs = simulate(
+        [(0.0, s)],
+        make("TOK", 1, guard=2.0, key=TEST_KEY, token_table=table),
+        settings(),
+        const_gap(),
+        Boom(),
+        table=table,
+    )
+    assert len(recs) == 2 and recs[1].cached_tokens
+
+
+def test_tok_requires_tokenizer_or_table():
+    with pytest.raises(ValueError):
+        make("TOK", 1, guard=2.0, key=TEST_KEY)

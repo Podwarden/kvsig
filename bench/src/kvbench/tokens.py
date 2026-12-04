@@ -5,10 +5,12 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import pickle
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 from jinja2 import TemplateError
 from jinja2.ext import loopcontrols
 from jinja2.sandbox import ImmutableSandboxedEnvironment
@@ -127,6 +129,59 @@ def block_hashes(tokens: list[int], block: int = 16) -> list[bytes]:
         prev = hashlib.sha256(prev + chunk).digest()
         out.append(prev)
     return out
+
+
+def block_hashes64(tokens: list[int], block: int = 16) -> np.ndarray:
+    """`block_hashes` truncated to the first 8 bytes of each chained digest, as uint64.
+
+    The chain itself is the full sha256, so equal prefixes give equal values exactly as
+    in `block_hashes`; only the stored key is shorter. Two different prefixes collide
+    with probability about n^2 / 2^65 for n distinct blocks (n of a few million gives
+    roughly 1e-6), negligible for a benchmark.
+    """
+    arr = np.asarray(tokens, dtype="<u4").tobytes()
+    step = block * 4
+    out = np.empty(len(tokens) // block, dtype=np.uint64)
+    prev = b""
+    for i in range(len(out)):
+        prev = hashlib.sha256(prev + arr[i * step : (i + 1) * step]).digest()
+        out[i] = int.from_bytes(prev[:8], "little")
+    return out
+
+
+class TurnTable:
+    """Prompt length and 64-bit block hashes of every turn, keyed by (session id, turn index).
+
+    Built once per sweep so no cell tokenizes or hashes again. The full token list is not
+    kept (the simulator and TOK need only the length and the block hashes). Hashes are
+    `block_hashes64`, so 64-bit collisions are possible and negligible (see there).
+    """
+
+    def __init__(self, block: int, entries: dict[tuple[str, int], tuple[int, np.ndarray]]):
+        self.block = block
+        self._entries = entries
+
+    @classmethod
+    def build(cls, sessions: list[Session], tok, block: int = 16) -> TurnTable:
+        entries: dict[tuple[str, int], tuple[int, np.ndarray]] = {}
+        for sess in sessions:
+            for k, turn in enumerate(sess.turns):
+                tokens = tok.prompt_tokens(turn.body)
+                entries[(sess.id, k)] = (len(tokens), block_hashes64(tokens, block))
+        return cls(block, entries)
+
+    def get(self, session: str, turn: int) -> tuple[int, np.ndarray]:
+        return self._entries[(session, turn)]
+
+    def save(self, path: Path) -> None:
+        with Path(path).open("wb") as f:
+            pickle.dump((self.block, self._entries), f, protocol=pickle.HIGHEST_PROTOCOL)
+
+    @classmethod
+    def load(cls, path: Path) -> TurnTable:
+        with Path(path).open("rb") as f:
+            block, entries = pickle.load(f)  # noqa: S301 - a file this process just wrote
+        return cls(block, entries)
 
 
 def _output_text(msg: dict | None) -> str:

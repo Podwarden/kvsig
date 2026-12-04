@@ -123,3 +123,85 @@ def test_registry_adds_subcommand_in_one_call():
         assert cli.main(["noop"]) == 7
     finally:
         del cli.COMMANDS["noop"]
+
+
+def _sweep_setup(tok, tmp_path, monkeypatch):
+    cfg = cli.load_config(CONFIG)
+    sessions, _ = cli.select_sessions(
+        [row(i, words=60, base=100 * i) for i in range(4)],
+        tok,
+        {**CFG, "selection": {**CFG["selection"], "keep": 4}},
+    )
+    cfg["sim"]["cache_tokens"] = {"small": 1500, "medium": 4000, "large": 9000}
+    cfg["sim"]["replicas"] = [2, 3]
+    cfg["guard_sweep"] = [1.5, 2.0]
+    cfg_path = tmp_path / "v1.json"
+    cfg_path.write_text(json.dumps(cfg))
+    work = tmp_path / "res" / "v1"
+    work.mkdir(parents=True)
+    from kvbench.workload import write_workload
+
+    write_workload(work / "workload.jsonl", sessions)
+    monkeypatch.setattr(cli, "Tokenizer", lambda *_: tok)
+    return cfg, ["--config", str(cfg_path), "--results-dir", str(tmp_path / "res")]
+
+
+def _rows(d):
+    out = {}
+    for p in sorted(d.glob("*.jsonl")):
+        out[p.name] = [
+            {**json.loads(line), "route_us": None} for line in p.read_text().splitlines()
+        ]
+    return out
+
+
+def test_jobs_do_not_change_results(tok, tmp_path, monkeypatch):
+    cfg, base = _sweep_setup(tok, tmp_path, monkeypatch)
+    svc = ["--service-provisional", "0.05,0.0002,0.02"]
+    for jobs, name in ((1, "j1"), (2, "j2")):
+        res = tmp_path / name
+        b = ["--config", base[1], "--results-dir", str(res)]
+        (res / "v1").mkdir(parents=True)
+        (res / "v1" / "workload.jsonl").write_bytes(
+            (tmp_path / "res" / "v1" / "workload.jsonl").read_bytes()
+        )
+        assert cli.main(["sim", *b, *svc, "--jobs", str(jobs)]) == 0
+    a = _rows(tmp_path / "j1" / "v1" / "provisional" / "part1")
+    c = _rows(tmp_path / "j2" / "v1" / "provisional" / "part1")
+    assert len(a) == 2 * 3 * 2 * 2 * 2
+    assert a == c
+    first = next(iter(a.values()))[0]
+    assert first["setting"]["route_timing"] == "precomputed"
+
+
+def test_timing_pass_and_report(tok, tmp_path, monkeypatch, capsys):
+    cfg, base = _sweep_setup(tok, tmp_path, monkeypatch)
+    svc = ["--service-provisional", "0.05,0.0002,0.02"]
+    assert cli.main(["sim", *base, *svc, "--only-committed", "--jobs", "1"]) == 0
+    assert cli.main(["sim", *base, *svc, "--timing-pass"]) == 0
+    root = tmp_path / "res" / "v1" / "provisional"
+    name = cli.cell_name(cfg["committed"]) + ".jsonl"
+    assert [p.name for p in (root / "part1-timing").glob("*.jsonl")] == [name]
+    sweep = _rows(root / "part1")[name]
+    timed = _rows(root / "part1-timing")[name]
+    for x, y in zip(sweep, timed, strict=True):
+        assert {k: v for k, v in x.items() if k != "setting"} == {
+            k: v for k, v in y.items() if k != "setting"
+        }
+    assert timed[0]["setting"]["route_timing"] == "measured"
+
+    assert cli.main(["report", *base, "--provisional"]) == 0
+    rep = json.loads((root / "report.json").read_text())
+    cell = rep["part1"][cli.cell_name(cfg["committed"])]
+    assert all(s["route_us_p50"] is not None for s in cell.values())
+
+
+def test_report_without_timing_pass_has_no_route_us(tok, tmp_path, monkeypatch):
+    cfg, base = _sweep_setup(tok, tmp_path, monkeypatch)
+    svc = ["--service-provisional", "0.05,0.0002,0.02"]
+    assert cli.main(["sim", *base, *svc, "--only-committed", "--jobs", "1"]) == 0
+    assert cli.main(["report", *base, "--provisional"]) == 0
+    root = tmp_path / "res" / "v1" / "provisional"
+    rep = json.loads((root / "report.json").read_text())
+    cell = rep["part1"][cli.cell_name(cfg["committed"])]
+    assert all(s["route_us_p50"] is None for s in cell.values())

@@ -17,7 +17,7 @@ from typing import Literal, Protocol
 import kvsig
 from kvsig import canonicalize, ids
 
-from kvbench.tokens import Tokenizer, block_hashes
+from kvbench.tokens import Tokenizer, TurnTable, block_hashes
 
 Reason = Literal["policy", "miss", "overload", "no_ids", "no_tokens"]
 log = logging.getLogger(__name__)
@@ -28,6 +28,7 @@ Name = Literal["RR", "LL", "HDR", "KC", "KP", "TOK"]
 class Request:
     body: dict
     session: str
+    turn: int | None = None  # index in its session; lets TOK look up a precomputed table
 
 
 @dataclass
@@ -196,15 +197,26 @@ class TokenPrefix(_Affinity):
 
     name = "TOK"
 
-    def __init__(self, n: int, guard: float, key: kvsig.Key, tokenizer: Tokenizer):
+    def __init__(
+        self,
+        n: int,
+        guard: float,
+        key: kvsig.Key,
+        tokenizer: Tokenizer | None,
+        table: TurnTable | None = None,
+    ):
         super().__init__(n, guard, key)
         self.tokenizer = tokenizer
-        self._owner: dict[bytes, int] = {}
+        self.table = table  # when set, block hashes come from it and nothing is tokenized
+        self._owner: dict = {}
         self._warned: set[str] = set()
 
-    def _blocks(self, req: Request) -> list[bytes] | None:
+    def _blocks(self, req: Request) -> list | None:
         """Block hashes of the prompt; None (logged once per type) if tokenizing fails."""
+        if self.table is not None and req.turn is not None:
+            return self.table.get(req.session, req.turn)[1].tolist()
         try:
+            assert self.tokenizer is not None
             return block_hashes(self.tokenizer.prompt_tokens(req.body))
         except Exception as exc:  # noqa: BLE001 - one odd body must not abort a run
             kind = type(exc).__name__
@@ -239,6 +251,7 @@ def make(
     guard: float,
     key: kvsig.Key,
     tokenizer: Tokenizer | None = None,
+    token_table: TurnTable | None = None,
 ) -> Policy:
     if not isinstance(key, kvsig.Key):
         raise TypeError(f"key must be a kvsig.Key, got {type(key).__name__}")
@@ -253,7 +266,7 @@ def make(
     if name == "KP":
         return KvsigPrefix(n_replicas, guard, key)
     if name == "TOK":
-        if tokenizer is None:
-            raise ValueError("TOK policy requires a tokenizer")
-        return TokenPrefix(n_replicas, guard, key, tokenizer)
+        if tokenizer is None and token_table is None:
+            raise ValueError("TOK policy requires a tokenizer or a token table")
+        return TokenPrefix(n_replicas, guard, key, tokenizer, token_table)
     raise ValueError(f"unknown policy {name!r}")

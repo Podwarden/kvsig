@@ -23,12 +23,12 @@ from __future__ import annotations
 
 import heapq
 from collections import OrderedDict, deque
-from collections.abc import Callable
+from collections.abc import Callable, Hashable
 from dataclasses import dataclass, field
 from typing import Literal
 
 from kvbench.policies import Decision, Policy, Request
-from kvbench.tokens import Tokenizer, block_hashes
+from kvbench.tokens import Tokenizer, TurnTable, block_hashes
 from kvbench.workload import Session
 
 
@@ -73,14 +73,14 @@ class PrefixCache:
 
     def __init__(self, capacity_blocks: int):
         self.capacity = capacity_blocks
-        self._free: OrderedDict[bytes, None] = OrderedDict()  # unpinned, LRU first
-        self._pins: dict[bytes, int] = {}
-        self._ready: dict[bytes, float] = {}  # every present block
+        self._free: OrderedDict[Hashable, None] = OrderedDict()  # unpinned, LRU first
+        self._pins: dict[Hashable, int] = {}
+        self._ready: dict[Hashable, float] = {}  # every present block
 
     def __len__(self) -> int:
         return len(self._ready)
 
-    def hit(self, hashes: list[bytes], at: float) -> int:
+    def hit(self, hashes: list[Hashable], at: float) -> int:
         """Number of leading blocks present and computed by time `at`."""
         n = 0
         for h in hashes:
@@ -90,13 +90,13 @@ class PrefixCache:
             n += 1
         return n
 
-    def acquire(self, hashes: list[bytes], ready_at: float) -> list[bytes]:
+    def acquire(self, hashes: list[Hashable], ready_at: float) -> list[Hashable]:
         """Insert or touch and pin the leading blocks that fit; return those pinned.
 
         A newly inserted block becomes usable at `ready_at`; a block already
         present keeps its ready time.
         """
-        held: list[bytes] = []
+        held: list[Hashable] = []
         for h in hashes:
             if h in self._pins:
                 self._pins[h] += 1
@@ -114,7 +114,7 @@ class PrefixCache:
             held.append(h)
         return held
 
-    def release(self, held: list[bytes]) -> None:
+    def release(self, held: list[Hashable]) -> None:
         for h in reversed(held):
             left = self._pins[h] - 1
             if left:
@@ -132,7 +132,7 @@ class _Req:
     arrival: float
     decision: Decision
     slot: int  # index of its record
-    held: list[bytes] = field(default_factory=list)
+    held: list[Hashable] = field(default_factory=list)
 
 
 @dataclass
@@ -162,7 +162,8 @@ def simulate(
     policy: Policy,
     s: SimSettings,
     gap: Callable[[], float],
-    tok: Tokenizer,
+    tok: Tokenizer | None,
+    table: TurnTable | None = None,
 ) -> list[Record]:
     """Replay sessions through `s.replicas` simulated replicas routed by `policy`.
 
@@ -170,9 +171,16 @@ def simulate(
     includes admission and prefill queueing; turn k+1 arrives at turn k's finish
     plus its pre-drawn gap. Generated tokens are not cached. See the module
     docstring for the timing model.
+
+    With `table` (a `TurnTable` for these sessions) nothing is tokenized or hashed
+    here: lengths and 64-bit block hashes come from it, and `tok` may be None.
+    Results equal the table-free run apart from `route_us` (up to a 64-bit hash
+    collision, negligible).
     """
     if s.max_seqs <= 0:
         raise ValueError(f"max_seqs must be positive, got {s.max_seqs}")
+    if table is not None and table.block != s.block:
+        raise ValueError(f"table block {table.block} differs from settings block {s.block}")
     gaps = draw_gaps(sessions_at, gap)
     policy.reset()
     replicas = [_Replica(PrefixCache(s.cache_tokens // s.block)) for _ in range(s.replicas)]
@@ -193,8 +201,13 @@ def simulate(
     def start(rep: _Replica, r: _Req, now: float) -> None:
         # each turn is tokenized and hashed exactly once (a turn starts once); the
         # hashes live only on the running request, so memory stays bounded
-        tokens = tok.prompt_tokens(r.session.turns[r.turn].body)
-        n_tokens, hashes = len(tokens), block_hashes(tokens, s.block)
+        if table is not None:
+            n_tokens, arr = table.get(r.session.id, r.turn)
+            hashes = arr.tolist()
+        else:
+            assert tok is not None
+            tokens = tok.prompt_tokens(r.session.turns[r.turn].body)
+            n_tokens, hashes = len(tokens), block_hashes(tokens, s.block)
         prefill_start = max(now, rep.prefill_free_at)
         # as vLLM: a hit never covers the whole prompt; the last token is always computed
         hit = min(rep.cache.hit(hashes, prefill_start), max(0, n_tokens - 1) // s.block)
@@ -231,7 +244,7 @@ def simulate(
         now, _, kind, payload = heapq.heappop(heap)
         if kind == _ARRIVE:
             pos, sess, k = payload
-            req = Request(sess.turns[k].body, sess.id)
+            req = Request(sess.turns[k].body, sess.id, k)
             load = [rep.running + len(rep.queue) for rep in replicas]
             d = policy.choose(req, load)
             if not 0 <= d.replica < s.replicas:

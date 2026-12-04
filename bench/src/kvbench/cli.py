@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing
+import os
 import sys
-from array import array
+import tempfile
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict
 from pathlib import Path
@@ -16,7 +18,7 @@ from kvbench import datasets
 from kvbench.metrics import bar, summarize
 from kvbench.policies import make
 from kvbench.sim import Record, SimSettings, simulate
-from kvbench.tokens import Tokenizer, fill_output_tokens
+from kvbench.tokens import Tokenizer, TurnTable, fill_output_tokens
 from kvbench.workload import (
     Session,
     apply_length_rule,
@@ -51,26 +53,6 @@ def _write_jsonl(path: Path, rows: Iterable[dict]) -> None:
     with path.open("w") as f:
         for row in rows:
             f.write(json.dumps(row) + "\n")
-
-
-class CachedTokenizer:
-    """Tokenizes each request body once per process; a sweep replays the same turns many times."""
-
-    def __init__(self, tok: Tokenizer):
-        self._tok = tok
-        self._memo: dict[tuple[int, bool], array] = {}
-
-    def prompt_tokens(self, body: dict, add_generation_prompt: bool = True):
-        key = (id(body), add_generation_prompt)
-        if key not in self._memo:
-            self._memo[key] = array("I", self._tok.prompt_tokens(body, add_generation_prompt))
-        return self._memo[key]
-
-    def count(self, text: str) -> int:
-        return self._tok.count(text)
-
-    def render(self, body: dict, add_generation_prompt: bool = True) -> str:
-        return self._tok.render(body, add_generation_prompt)
 
 
 # --- build-workload ---------------------------------------------------------------------------
@@ -177,8 +159,14 @@ def cell_name(cell: dict) -> str:
 
 
 def run_cell(
-    cell: dict, sessions: list[Session], cfg: dict, service: tuple[float, float, float], tok
+    cell: dict,
+    sessions: list[Session],
+    cfg: dict,
+    service: tuple[float, float, float],
+    tok,
+    table: TurnTable | None = None,
 ) -> list[Record]:
+    """Every policy over one cell. With `table`, nothing is tokenized or hashed (see simulate)."""
     settings = SimSettings(
         replicas=cell["replicas"],
         cache_tokens=cfg["sim"]["cache_tokens"][cell["cache"]],
@@ -194,12 +182,57 @@ def run_cell(
     out: list[Record] = []
     for name in POLICIES:
         policy = make(
-            name, settings.replicas, guard=cell["guard"], key=kvsig.TEST_KEY, tokenizer=tok
+            name,
+            settings.replicas,
+            guard=cell["guard"],
+            key=kvsig.TEST_KEY,
+            tokenizer=tok,
+            token_table=table,
         )
         # a fresh sampler with the same seed: every policy sees the same think times
         gap = gap_sampler(cfg["gap"]["mu"], cfg["gap"]["sigma"], seed)
-        out.extend(simulate(at, policy, settings, gap, tok))
+        out.extend(simulate(at, policy, settings, gap, tok, table=table))
     return out
+
+
+def _run_and_write(
+    cell: dict,
+    sessions: list[Session],
+    cfg: dict,
+    service: tuple[float, float, float],
+    tok,
+    table: TurnTable | None,
+    out: Path,
+    setting_extra: dict,
+) -> str:
+    records = run_cell(cell, sessions, cfg, service, tok, table)
+    setting = {**cell, "service": list(service), **setting_extra}
+    _write_jsonl(
+        out / f"{cell_name(cell)}.jsonl", ({**asdict(r), "setting": setting} for r in records)
+    )
+    return f"{cell_name(cell)}: {len(records)} records"
+
+
+# per-process state of a sweep worker: the table is loaded once per process, not once per cell
+_WORKER: dict = {}
+
+
+def _worker_init(table_path, sessions, cfg, service, out, setting_extra) -> None:
+    _WORKER.update(
+        table=TurnTable.load(table_path),
+        sessions=sessions,
+        cfg=cfg,
+        service=service,
+        out=out,
+        setting_extra=setting_extra,
+    )
+
+
+def _worker_cell(cell: dict) -> str:
+    w = _WORKER
+    return _run_and_write(
+        cell, w["sessions"], w["cfg"], w["service"], None, w["table"], w["out"], w["setting_extra"]
+    )
 
 
 def cmd_sim(args: argparse.Namespace) -> int:
@@ -218,19 +251,47 @@ def cmd_sim(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
+    jobs = args.jobs if args.jobs is not None else (os.cpu_count() or 1)
+    if jobs < 1:
+        print("--jobs must be at least 1", file=sys.stderr)
+        return 2
     work = results_dir(args)
     sessions = read_workload(Path(args.workload) if args.workload else work / "workload.jsonl")
     if args.limit is not None:
         sessions = sessions[: args.limit]
-    tok = CachedTokenizer(Tokenizer(cfg["tokenizer"]["id"], cfg["tokenizer"]["revision"]))
-    out = results_dir(args, provisional=provisional) / "part1"
-    for cell in sweep_cells(cfg, args.only_committed):
-        records = run_cell(cell, sessions, cfg, service, tok)  # type: ignore[arg-type]
-        setting = {**cell, "service": list(service), "provisional": provisional}
-        _write_jsonl(
-            out / f"{cell_name(cell)}.jsonl", ({**asdict(r), "setting": setting} for r in records)
-        )
-        print(f"{cell_name(cell)}: {len(records)} records", flush=True)
+    tok = Tokenizer(cfg["tokenizer"]["id"], cfg["tokenizer"]["revision"])
+    base = results_dir(args, provisional=provisional)
+    service_info = {"provisional": provisional}
+
+    if args.timing_pass:
+        # the committed cell only, no table: each policy tokenizes and hashes inside `choose`,
+        # so route_us is the real per-request routing cost
+        extra = {**service_info, "route_timing": "measured"}
+        cell = dict(cfg["committed"])
+        print(_run_and_write(cell, sessions, cfg, service, tok, None, base / "part1-timing", extra))  # type: ignore[arg-type]
+        return 0
+
+    # route_us in the sweep excludes tokenization (TOK reads the table), so it is not comparable
+    extra = {**service_info, "route_timing": "precomputed"}
+    out = base / "part1"
+    cells = list(sweep_cells(cfg, args.only_committed))
+    table = TurnTable.build(sessions, tok)
+    if jobs == 1 or len(cells) == 1:
+        for cell in cells:
+            print(_run_and_write(cell, sessions, cfg, service, None, table, out, extra), flush=True)  # type: ignore[arg-type]
+        return 0
+    with tempfile.TemporaryDirectory() as tmp:
+        table_path = Path(tmp) / "table.pkl"
+        table.save(table_path)
+        # spawn, not fork: tokenizers' threads make forking unsafe
+        ctx = multiprocessing.get_context("spawn")
+        with ctx.Pool(
+            min(jobs, len(cells)),
+            _worker_init,
+            (table_path, sessions, cfg, service, out, extra),
+        ) as pool:
+            for line in pool.imap(_worker_cell, cells):
+                print(line, flush=True)
     return 0
 
 
@@ -241,6 +302,12 @@ def _add_sim(p: argparse.ArgumentParser) -> None:
     )
     p.add_argument("--workload", help="workload.jsonl (default: results/<config>/workload.jsonl)")
     p.add_argument("--limit", type=int, help="use only the first N sessions")
+    p.add_argument("--jobs", type=int, help="parallel cell processes (default: CPU count)")
+    p.add_argument(
+        "--timing-pass",
+        action="store_true",
+        help="run only the committed cell with no precomputed table, into part1-timing/",
+    )
 
 
 # --- report -----------------------------------------------------------------------------------
@@ -281,8 +348,19 @@ def cmd_report(args: argparse.Namespace) -> int:
     for path in files:
         records, setting = read_records_with_setting(path)
         report["part1"][path.stem] = summarize(records, setting.get("replicas"))
-        print(f"== {path.stem}\n{format_table(report['part1'][path.stem])}\n")
-    committed = report["part1"].get(cell_name(cfg["committed"]))
+        if setting.get("route_timing", "measured") != "measured":
+            # sweep route_us skips tokenization for TOK: only the timing pass is comparable
+            for s in report["part1"][path.stem].values():
+                s["route_us_p50"] = None
+    committed_name = cell_name(cfg["committed"])
+    timing = d / "part1-timing" / f"{committed_name}.jsonl"
+    if timing.exists() and committed_name in report["part1"]:
+        records, setting = read_records_with_setting(timing)
+        for name, t in summarize(records, setting.get("replicas")).items():
+            report["part1"][committed_name][name]["route_us_p50"] = t["route_us_p50"]
+    for name, summary in report["part1"].items():
+        print(f"== {name}\n{format_table(summary)}\n")
+    committed = report["part1"].get(committed_name)
     report["bar"] = bar(None, None, committed, **cfg["bar"])
     print("== bar")
     for k in ("part1", "part2", "part3"):
