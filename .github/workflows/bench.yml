@@ -1,0 +1,28 @@
+name: bench
+
+# Routing benchmark (bench/): privacy check, lint, tests. Offline: tests use fixtures only.
+
+on:
+  pull_request:
+    paths: ["bench/**", ".github/workflows/bench.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: check, lint and test bench/
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bench
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+      - run: scripts/check_public.sh
+      - run: uv run --with ruff ruff check .
+      - run: uv run --with ruff ruff format --check .
+      - run: uv run pytest -q

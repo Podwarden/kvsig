@@ -1,0 +1,148 @@
+import json
+from pathlib import Path
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+from kvbench import datasets
+from kvbench.workload import (
+    Session,
+    Turn,
+    apply_length_rule,
+    dedupe_by_task,
+    gap_sampler,
+    schedule,
+    trajectory_to_session,
+)
+from kvsig import TEST_KEY, canonicalize, ids
+
+FIXTURE = Path(__file__).parent / "fixtures" / "trajectory_small.json"
+
+
+@pytest.fixture
+def traj():
+    return json.loads(FIXTURE.read_text())
+
+
+@pytest.fixture
+def session(traj):
+    return trajectory_to_session(traj, session_id="s1", scaffold="openhands")
+
+
+def test_turns_are_prefixes(session):
+    assert len(session.turns) == 3
+    assert session.task == "example__repo-1"
+    assert session.scaffold == "openhands"
+    for a, b in zip(session.turns, session.turns[1:], strict=False):
+        ma, mb = a.body["messages"], b.body["messages"]
+        assert len(ma) < len(mb)
+        assert mb[: len(ma)] == ma
+    assert [len(t.body["messages"]) for t in session.turns] == [2, 4, 6]
+    assert [t.index for t in session.turns] == [0, 1, 2]
+    assert all(t.session == "s1" and t.output_tokens == 0 for t in session.turns)
+    assert all(t.body["tools"] for t in session.turns)
+
+
+def test_body_canonicalizes(session):
+    convs = set()
+    for t in session.turns:
+        canon = canonicalize(t.body, "openai.chat")
+        assert canon is not None
+        convs.add(ids(canon, TEST_KEY).conv)
+    assert len(convs) == 1
+    assert None not in convs
+
+
+def test_string_arguments_kept(traj, session):
+    want = traj["trajectory"][2]["tool_calls"][0]["function"]["arguments"]
+    got = session.turns[1].body["messages"][2]["tool_calls"][0]["function"]["arguments"]
+    assert isinstance(got, str)
+    assert got == want
+    # the null-content assistant message is sent as a client would send it
+    assert session.turns[1].body["messages"][2]["content"] is None
+    # absent fields are dropped, not sent as null
+    assert "name" not in session.turns[0].body["messages"][0]
+
+
+def _s(task: str, sid: str) -> Session:
+    return Session(id=sid, task=task, scaffold="openhands", turns=())
+
+
+def test_dedupe_by_task():
+    out = dedupe_by_task([_s("t1", "a"), _s("t2", "b"), _s("t1", "c")])
+    assert [s.id for s in out] == ["a", "b"]
+
+
+def _count(body: dict) -> int:
+    return len(json.dumps(body["messages"]))
+
+
+def test_length_rule_drop_and_truncate(session):
+    limit = session.turns[2].prompt_chars - 1
+    assert session.turns[1].prompt_chars <= limit
+    out, n = apply_length_rule([session], max_prompt_tokens=limit, rule="drop", count_tokens=_count)
+    assert out == [] and n == 1
+    out, n = apply_length_rule(
+        [session], max_prompt_tokens=limit, rule="truncate", count_tokens=_count
+    )
+    assert n == 1 and len(out) == 1
+    assert out[0].turns == session.turns[:2]
+    out, n = apply_length_rule(
+        [session], max_prompt_tokens=10**9, rule="truncate", count_tokens=_count
+    )
+    assert out == [session] and n == 0
+
+
+def test_length_rule_truncate_drops_session_with_no_turn_left(session):
+    out, n = apply_length_rule([session], max_prompt_tokens=1, rule="truncate", count_tokens=_count)
+    assert out == [] and n == 1
+
+
+def test_schedule_seeded(session):
+    n = 10_000
+    sessions = [session] * n
+    a = schedule(sessions, rate_per_s=2.0, seed=7)
+    b = schedule(sessions, rate_per_s=2.0, seed=7)
+    c = schedule(sessions, rate_per_s=2.0, seed=8)
+    assert [t for t, _ in a] == [t for t, _ in b]
+    assert [t for t, _ in a] != [t for t, _ in c]
+    times = [t for t, _ in a]
+    assert times == sorted(times)
+    mean_gap = (times[-1] - times[0]) / (n - 1)
+    assert abs(mean_gap - 0.5) < 0.05
+
+
+def test_gap_sampler_seeded():
+    a, b = gap_sampler(0.5, 0.8, 3), gap_sampler(0.5, 0.8, 3)
+    xs = [a() for _ in range(50)]
+    assert xs == [b() for _ in range(50)]
+    assert all(x > 0 for x in xs)
+
+
+def test_turn_is_frozen(session):
+    assert isinstance(session.turns[0], Turn)
+    with pytest.raises(AttributeError):
+        session.turns[0].index = 5  # type: ignore[misc]
+
+
+def test_load_reads_pinned_revision(tmp_path, monkeypatch, traj):
+    pf = tmp_path / "t.parquet"
+    rows = [
+        {"trajectory_id": f"t{i}", "instance_id": f"i{i}", "trajectory": [{"role": "user"}]}
+        for i in range(5)
+    ]
+    pq.write_table(pa.Table.from_pylist(rows), pf)
+    seen = {}
+
+    def fake_download(**kw):
+        seen.update(kw)
+        return str(pf)
+
+    monkeypatch.setattr(datasets, "hf_hub_download", fake_download)
+    out = list(datasets.load("nebius-openhands", "train", 3, tmp_path / "cache"))
+    assert [r["trajectory_id"] for r in out] == ["t0", "t1", "t2"]
+    assert seen["repo_id"] == "nebius/SWE-rebench-openhands-trajectories"
+    assert seen["revision"] == "35455389ab51bf5e2306bfd436ef72d0f98bf882"
+    assert seen["repo_type"] == "dataset"
+    with pytest.raises(ValueError):
+        list(datasets.load("nope", "train", 1, tmp_path))
