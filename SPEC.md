@@ -19,7 +19,7 @@ RECOMMENDED, MAY and OPTIONAL are to be interpreted as described in BCP 14
 
 Contents:
 
-1. Status, scope and goals
+1. Introduction: status, scope and goals
 2. Terminology
 3. Canonical data model
 4. Dialect mappings
@@ -28,13 +28,14 @@ Contents:
 7. Identifier derivation
 8. Keys, epochs and rotation
 9. Conformance levels
-10. Privacy considerations
-11. Security considerations
+10. Privacy Considerations
+11. Security Considerations
 12. Versioning and compatibility
 13. Test vectors
 14. Registries
 15. Prior art and acknowledgements
-16. References
+16. IANA Considerations
+17. References
 
 Annexes (informative, to follow): A. OpenTelemetry mapping, B. reference
 pseudo-code, C. key file format, D. lineage edge vocabulary. See
@@ -43,7 +44,7 @@ pseudo-code, C. key file format, D. lineage edge vocabulary. See
 Sections are referred to by number, for example "Section 7". The headings
 below are not numbered, so that links to them stay stable.
 
-## Status, scope and goals
+## Introduction
 
 Section 1.
 
@@ -1233,7 +1234,7 @@ conformant. The extension is proposed and may change before it is accepted.
 - A claim names the level, the vector set revision that the runner prints, and
   the extensions.
 
-## Privacy considerations
+## Privacy Considerations
 
 Section 10.
 
@@ -1297,7 +1298,7 @@ and MAY keep kvsig ids as attributes inside its own trust domain.
 **Data minimisation.** Canonical forms and loose forms contain content. An
 implementation SHOULD NOT store them. Only the ids are needed after derivation.
 
-## Security considerations
+## Security Considerations
 
 Section 11.
 
@@ -1577,11 +1578,6 @@ period of the governance rules (at least 14 days for a normative change;
 Names of dialects, profiles and spec labels MUST NOT contain a zero byte, and
 profile names MUST NOT contain a colon.
 
-### 14.7 IANA considerations
-
-This document has no IANA actions. The lists of Section 14 are maintained in
-the kvsig repository, not by IANA.
-
 ## Prior art and acknowledgements
 
 Section 15.
@@ -1604,11 +1600,18 @@ The authors thank the maintainers and users of the engines, gateways and
 harnesses whose behaviour shaped these rules, and everyone who reviewed the
 decisions.
 
-## References
+## IANA Considerations
 
 Section 16.
 
-### 16.1 Normative references
+This document has no IANA actions. The lists of Section 14 are maintained in
+the kvsig repository, not by IANA.
+
+## References
+
+Section 17.
+
+### 17.1 Normative references
 
 - [RFC2104] Krawczyk, H., Bellare, M., and R. Canetti, "HMAC: Keyed-Hashing
   for Message Authentication", RFC 2104, February 1997.
@@ -1630,7 +1633,7 @@ Section 16.
 - [RFC8949] Bormann, C. and P. Hoffman, "Concise Binary Object
   Representation (CBOR)", STD 94, RFC 8949, December 2020.
 
-### 16.2 Informative references
+### 17.2 Informative references
 
 - [RFC4086] Eastlake 3rd, D., Schiller, J., and S. Crocker, "Randomness
   Requirements for Security", BCP 106, RFC 4086, June 2005.

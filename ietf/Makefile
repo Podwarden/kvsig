@@ -10,8 +10,11 @@ all: $(B)/$(DOCNAME).txt $(B)/$(DOCNAME).html
 $(B)/$(DOCNAME).md: ../SPEC.md draft.yaml abstract.md build.py
 	python3 build.py ../SPEC.md --out $(B)
 
+# kramdown-rfc still emits some RFCXML v2 elements; xml2rfc --v2v3 converts
+# them, so the submitted XML is clean v3.
 $(B)/$(DOCNAME).xml: $(B)/$(DOCNAME).md
-	cd $(B) && kramdown-rfc $(DOCNAME).md > $(DOCNAME).xml
+	cd $(B) && kramdown-rfc --v3 $(DOCNAME).md > $(DOCNAME).raw.xml
+	xml2rfc --v2v3 $(B)/$(DOCNAME).raw.xml -o $@
 
 $(B)/$(DOCNAME).txt: $(B)/$(DOCNAME).xml
 	xml2rfc --v3 --text $< -o $@

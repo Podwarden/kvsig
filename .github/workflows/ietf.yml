@@ -41,6 +41,8 @@ jobs:
         run: |
           set -o pipefail
           make idnits | tee idnits.txt
+          # idnits exits 0 even when it reports errors: fail on any.
+          if grep -q 'nits of .* error severity' idnits.txt; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: internet-draft
