@@ -1,0 +1,180 @@
+{
+  "id": "openai.chat/components-tool-duplicated",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "openai.chat",
+  "category": "component-tools",
+  "description": "The same tool twice: two equal tool ids.",
+  "input": {
+    "model": "m",
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "t00",
+          "description": "Tool number 0",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "t00",
+          "description": "Tool number 0",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [],
+      "tools": [
+        {
+          "desc": "Tool number 0",
+          "name": "t00",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "desc": "Tool number 0",
+          "name": "t00",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgGV0b29sc4KjZGRlc2NtVG9vbCBudW1iZXIgMGRuYW1lY3QwMGZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faNkZGVzY21Ub29sIG51bWJlciAwZG5hbWVjdDAwZnNjaGVtYXg2eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX19aG1lc3NhZ2VzgaJkcm9sZWR1c2VyZXBhcnRzgaJhdGR0ZXh0YXZiaGk=",
+    "loose": {
+      "head": [],
+      "tools": [
+        {
+          "desc": "Tool number 0",
+          "name": "t00",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "desc": "Tool number 0",
+          "name": "t00",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgGV0b29sc4KjZGRlc2NtVG9vbCBudW1iZXIgMGRuYW1lY3QwMGZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaNkZGVzY21Ub29sIG51bWJlciAwZG5hbWVjdDAwZnNjaGVtYXg2eyJwcm9wZXJ0aWVzIjp7IngiOnsidHlwZSI6InN0cmluZyJ9fSwidHlwZSI6Im9iamVjdCJ9aG1lc3NhZ2VzgaJkcm9sZWR1c2VyZXBhcnRzgaJhdGR0ZXh0YXZiaGk=",
+    "keys": {
+      "0": {
+        "head": "00cc753fa1a9e88efda99762280446376d",
+        "sys": "00522fa71ad8593b94f64ea89784b931e7",
+        "tools": "00b417f5fdb993a9ffc1b05c301192dc6c",
+        "msgs": [
+          "006ab68e2caa01601261dfe441a3bd1f2f"
+        ],
+        "nodes": [
+          "006755045889aa7aab0c6e1c567fbc866c"
+        ],
+        "loose_head": "00d1f7fd5fb1762b5cca2a08b540ca0475",
+        "loose_sys": "00b7730351410e86aef84f91a7e148655b",
+        "loose_tools": "0098a5470f8f88c976a0aede43d5660d91",
+        "loose_msgs": [
+          "0030c8d514f10b514ce19f4962d66ed022"
+        ],
+        "loose_nodes": [
+          "00ca9b012e897b91d545a09f3bef7b7610"
+        ],
+        "conv": "000ebaf0b536f7e0dec6ee252d7f5bced8",
+        "tool_ids": [
+          "008fd0ad055c6c82cc2c6f2c1568557fce",
+          "008fd0ad055c6c82cc2c6f2c1568557fce"
+        ],
+        "loose_tool_ids": [
+          "00c93b2c8e5af85da4d2a5ab54b5f8acf9",
+          "00c93b2c8e5af85da4d2a5ab54b5f8acf9"
+        ],
+        "sys_parts": [],
+        "loose_sys_parts": []
+      },
+      "255": {
+        "head": "ff13f893968febec25400d2b19dcdb888b",
+        "sys": "ffda361a7c7fa035d99d90582725a347cb",
+        "tools": "ff63ee49d63a15091f58434939d87b192d",
+        "msgs": [
+          "ffc57fc60797f078abeac38d67d6aad3ef"
+        ],
+        "nodes": [
+          "ff301bb03ad3b088cb4583628f10f135a5"
+        ],
+        "loose_head": "ffb500acb7258df77df303282ef1dc09be",
+        "loose_sys": "ffca461561fd7aa254808883375d828b00",
+        "loose_tools": "ff6b65373a7f5a8c5161ec5b6677e15c17",
+        "loose_msgs": [
+          "fff3f394cc6774553bf38b6cd1489fabfb"
+        ],
+        "loose_nodes": [
+          "ff2464866bc74f23cd62f8e69696261bab"
+        ],
+        "conv": "ffc1109d357db1ec0cb0ca4f9c6382b713",
+        "tool_ids": [
+          "ffee5daf45c1ee0752d81e091d40550718",
+          "ffee5daf45c1ee0752d81e091d40550718"
+        ],
+        "loose_tool_ids": [
+          "ff17870a2379e0e7d69c45fdddefd45489",
+          "ff17870a2379e0e7d69c45fdddefd45489"
+        ],
+        "sys_parts": [],
+        "loose_sys_parts": []
+      }
+    }
+  },
+  "relations": [
+    {
+      "field": "tool_ids.0",
+      "other": "openai.chat/components-tool-duplicated",
+      "same": true,
+      "other_field": "tool_ids.1"
+    }
+  ]
+}

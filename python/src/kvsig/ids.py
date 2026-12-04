@@ -40,6 +40,17 @@ class Ids:
     tools: str = ""
     loose_sys: str = ""
     loose_tools: str = ""
+    #: Component ids (decision 0006): one per tool, in the order of ``tools``,
+    #: and one per part of each head message (``sys_parts[m][j]``; for
+    #: Anthropic, one per ``system`` block). They identify components for
+    #: diagnostics. They are NOT prefix-cache keys: a component's KV state
+    #: depends on everything before it.
+    tool_ids: tuple[str, ...] = ()
+    loose_tool_ids: tuple[str, ...] = ()
+    sys_parts: tuple[tuple[str, ...], ...] = ()
+    #: Follows the loose form, which drops parts that loosen to nothing, so it
+    #: is not aligned with ``sys_parts`` by index. Compare as sets.
+    loose_sys_parts: tuple[tuple[str, ...], ...] = ()
 
 
 def scope_from(*, cache_salt: str | None = None, tenant: bytes | None = None) -> bytes:
@@ -126,7 +137,7 @@ def ids(
 
     head = _hasher(key, b"head", scope)(head_enc)
     # One cache entry per head: the loose head, loose sys, loose tools, and the
-    # exact sys and tools ids, 17 bytes each.
+    # exact sys and tools ids, 17 bytes each, then the component ids (0006).
     hit = c.get(ck + b"h" + head)
     if hit is None:
         lh_payload = loose_head(canon, profile)
@@ -141,10 +152,12 @@ def ids(
                 _hasher(key, lp + b"tools", scope)(encode({"tools": lh_payload["tools"]})),
                 _hasher(key, b"sys", scope)(encode({"head": canon.head})),
                 _hasher(key, b"tools", scope)(encode({"tools": canon.tools})),
+                _components(canon, lh_payload, key, scope, lp),
             )
         )
         c.put(ck + b"h" + head, hit)
     lhead, lsys, ltools, xsys, xtools = (hit[i : i + 17] for i in range(0, 85, 17))
+    tool_ids, ltool_ids, sys_parts, lsys_parts = _split_components(canon, hit[85:])
 
     msgs = [h_msg(b) for b in msg_encs]
     nodes: list[bytes] = []
@@ -198,7 +211,62 @@ def ids(
         tools=xtools.hex(),
         loose_sys=lsys.hex(),
         loose_tools=ltools.hex(),
+        tool_ids=tool_ids,
+        loose_tool_ids=ltool_ids,
+        sys_parts=sys_parts,
+        loose_sys_parts=lsys_parts,
     )
+
+
+def _one_part(m: Message, p: object) -> Message:
+    """A head message reduced to one of its parts: role and name kept."""
+    return {**m, "parts": [p]}
+
+
+def _components(
+    canon: Canon, lh_payload: dict[str, object], key: Key, scope: bytes, lp: bytes
+) -> bytes:
+    """Component ids (decision 0006) as one byte string, in a layout that
+    ``_split_components`` reads back with the shape of ``canon``:
+
+    exact tool ids, loose tool ids, exact part ids (head order), then per head
+    message a 4-byte count of its loose parts followed by their ids."""
+    h_tool = _hasher(key, b"tool", scope)
+    h_ltool = _hasher(key, lp + b"tool", scope)
+    h_part = _hasher(key, b"part", scope)
+    h_lpart = _hasher(key, lp + b"part", scope)
+    out = [h_tool(encode({"tool": t})) for t in canon.tools]
+    out += [h_ltool(encode({"tool": t})) for t in lh_payload["tools"]]  # type: ignore[attr-defined]
+    for m in canon.head:
+        out += [h_part(encode(_one_part(m, p))) for p in m["parts"]]
+    for lm in lh_payload["head"]:  # type: ignore[attr-defined]
+        out.append(len(lm["parts"]).to_bytes(4, "big"))
+        out += [h_lpart(encode(_one_part(lm, p))) for p in lm["parts"]]
+    return b"".join(out)
+
+
+def _split_components(
+    canon: Canon, b: bytes
+) -> tuple[
+    tuple[str, ...], tuple[str, ...], tuple[tuple[str, ...], ...], tuple[tuple[str, ...], ...]
+]:
+    pos = 0
+
+    def take(n: int) -> tuple[str, ...]:
+        nonlocal pos
+        out = tuple(b[pos + 17 * i : pos + 17 * (i + 1)].hex() for i in range(n))
+        pos += 17 * n
+        return out
+
+    nt = len(canon.tools)
+    tool_ids, ltool_ids = take(nt), take(nt)
+    sys_parts = tuple(take(len(m["parts"])) for m in canon.head)
+    lsys: list[tuple[str, ...]] = []
+    for _ in canon.head:
+        n = int.from_bytes(b[pos : pos + 4], "big")
+        pos += 4
+        lsys.append(take(n))
+    return tool_ids, ltool_ids, sys_parts, tuple(lsys)
 
 
 def ids_all_epochs(

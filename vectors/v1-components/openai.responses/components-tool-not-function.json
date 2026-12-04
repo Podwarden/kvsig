@@ -1,0 +1,163 @@
+{
+  "id": "openai.responses/components-tool-not-function",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "openai.responses",
+  "category": "component-tools",
+  "description": "A server tool next to a function tool: each gets an id; the server tool's covers {type, def}.",
+  "input": {
+    "model": "m",
+    "input": "hi",
+    "tools": [
+      {
+        "type": "function",
+        "name": "t00",
+        "description": "Tool number 0",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "type": "web_search"
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [],
+      "tools": [
+        {
+          "desc": "Tool number 0",
+          "name": "t00",
+          "schema": "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\"}}}"
+        },
+        {
+          "def": "{\"type\":\"web_search\"}",
+          "type": "web_search"
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgGV0b29sc4KjZGRlc2NtVG9vbCBudW1iZXIgMGRuYW1lY3QwMGZzY2hlbWF4NnsidHlwZSI6Im9iamVjdCIsInByb3BlcnRpZXMiOnsieCI6eyJ0eXBlIjoic3RyaW5nIn19faJjZGVmdXsidHlwZSI6IndlYl9zZWFyY2gifWR0eXBlandlYl9zZWFyY2hobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmJoaQ==",
+    "loose": {
+      "head": [],
+      "tools": [
+        {
+          "desc": "Tool number 0",
+          "name": "t00",
+          "schema": "{\"properties\":{\"x\":{\"type\":\"string\"}},\"type\":\"object\"}"
+        },
+        {
+          "def": "{\"type\":\"web_search\"}",
+          "type": "web_search"
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgGV0b29sc4KjZGRlc2NtVG9vbCBudW1iZXIgMGRuYW1lY3QwMGZzY2hlbWF4NnsicHJvcGVydGllcyI6eyJ4Ijp7InR5cGUiOiJzdHJpbmcifX0sInR5cGUiOiJvYmplY3QifaJjZGVmdXsidHlwZSI6IndlYl9zZWFyY2gifWR0eXBlandlYl9zZWFyY2hobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmJoaQ==",
+    "keys": {
+      "0": {
+        "head": "00a850f1abd369cf8c491cd55cc7d5532d",
+        "sys": "00522fa71ad8593b94f64ea89784b931e7",
+        "tools": "0057cf19f6d6bdda7d486d5ec518984271",
+        "msgs": [
+          "006ab68e2caa01601261dfe441a3bd1f2f"
+        ],
+        "nodes": [
+          "00ee793280ce5cd58df5e64803c5f6ae24"
+        ],
+        "loose_head": "00467d7617f2c06a2e5c96944e867fa92b",
+        "loose_sys": "00b7730351410e86aef84f91a7e148655b",
+        "loose_tools": "0059a540ea40bbe9f331401e7e61211238",
+        "loose_msgs": [
+          "0030c8d514f10b514ce19f4962d66ed022"
+        ],
+        "loose_nodes": [
+          "00e1305b8b6dc9c83c17fa9bbebea119a5"
+        ],
+        "conv": "000ebaf0b536f7e0dec6ee252d7f5bced8",
+        "tool_ids": [
+          "008fd0ad055c6c82cc2c6f2c1568557fce",
+          "00e808ac09f925756428fcc63866c23038"
+        ],
+        "loose_tool_ids": [
+          "00c93b2c8e5af85da4d2a5ab54b5f8acf9",
+          "006e1297251faa716df44c22586f876804"
+        ],
+        "sys_parts": [],
+        "loose_sys_parts": []
+      },
+      "255": {
+        "head": "ff709e63b84ccd58cefb3e44cbd842cb9c",
+        "sys": "ffda361a7c7fa035d99d90582725a347cb",
+        "tools": "ff54a07de84558c57dc842448c3bf18930",
+        "msgs": [
+          "ffc57fc60797f078abeac38d67d6aad3ef"
+        ],
+        "nodes": [
+          "ffe73f6fcdf2fa6dface3ba2bce185e822"
+        ],
+        "loose_head": "ff813a444085a6e95e3010b7cb6dba3f0d",
+        "loose_sys": "ffca461561fd7aa254808883375d828b00",
+        "loose_tools": "ffbcaa2404764ba2173c6a950d0283aaec",
+        "loose_msgs": [
+          "fff3f394cc6774553bf38b6cd1489fabfb"
+        ],
+        "loose_nodes": [
+          "ffa1d77f3a02849fd3387e997e6a370752"
+        ],
+        "conv": "ffc1109d357db1ec0cb0ca4f9c6382b713",
+        "tool_ids": [
+          "ffee5daf45c1ee0752d81e091d40550718",
+          "ffdd82df7955175d0b515be3984c3fdc3f"
+        ],
+        "loose_tool_ids": [
+          "ff17870a2379e0e7d69c45fdddefd45489",
+          "ffc44b8cb9a53989441ac95b8c557d680a"
+        ],
+        "sys_parts": [],
+        "loose_sys_parts": []
+      }
+    }
+  },
+  "relations": [
+    {
+      "field": "tool_ids.0",
+      "other": "openai.chat/components-tools-20-baseline",
+      "same": true
+    },
+    {
+      "field": "tool_ids.1",
+      "other": "openai.chat/components-tools-20-baseline",
+      "same": false
+    }
+  ]
+}

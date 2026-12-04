@@ -24,6 +24,26 @@ DEFAULT_VECTORS = ROOT / "vectors" / "v1"
 
 EXACT_FIELDS = ("head", "sys", "tools", "msgs", "nodes")
 LOOSE_FIELDS = ("loose_head", "loose_sys", "loose_tools", "loose_msgs", "loose_nodes", "conv")
+#: The ``components`` extension (decision 0006): vectors/v1-components.
+COMPONENT_EXACT = ("tool_ids", "sys_parts")
+COMPONENT_LOOSE = ("loose_tool_ids", "loose_sys_parts")
+
+
+def pick(ks: dict[str, Any], field: str) -> Any:
+    """A relation's value: ``name``, ``name.i``, ``name.i.j``, ``name.a:b``, and a
+    ``multiset:`` prefix that compares a list ignoring its order."""
+    multiset = field.startswith("multiset:")
+    if multiset:
+        field = field[len("multiset:") :]
+    name, *path = field.split(".")
+    v = ks[name]
+    for step in path:
+        if ":" in step:
+            lo, hi = step.split(":")
+            v = v[int(lo) : int(hi)]
+        else:
+            v = v[int(step)]
+    return sorted(v) if multiset else v
 
 
 class Adapter:
@@ -88,7 +108,13 @@ def request(v: dict[str, Any], op: str, **extra: Any) -> dict[str, Any]:
     return r
 
 
-def run_vector(a: Adapter, v: dict[str, Any], keys: list[dict[str, Any]], level: int) -> str | None:
+def run_vector(
+    a: Adapter,
+    v: dict[str, Any],
+    keys: list[dict[str, Any]],
+    level: int,
+    extension: str | None = None,
+) -> str | None:
     """None when the vector passes, else the first difference."""
     exp = v["expect"]
     sc = v.get("scope") or {}
@@ -115,9 +141,15 @@ def run_vector(a: Adapter, v: dict[str, Any], keys: list[dict[str, Any]], level:
             return "loose bytes differ"
 
     fields = EXACT_FIELDS + (LOOSE_FIELDS if level >= 2 else ())
+    extra: dict[str, Any] = {}
+    if extension == "components":
+        fields += COMPONENT_EXACT + (COMPONENT_LOOSE if level >= 2 else ())
+        extra["components"] = True
     for k in keys:
         epoch = str(k["epoch"])
-        got = a.call(request(v, "ids", key_b64=k["key_b64"], epoch=k["epoch"], scope_b64=scope_b64))
+        got = a.call(
+            request(v, "ids", key_b64=k["key_b64"], epoch=k["epoch"], scope_b64=scope_b64, **extra)
+        )
         if exp.get("none"):
             if not got["none"]:
                 return f"ids (epoch {epoch}): expected no ids"
@@ -170,8 +202,9 @@ def relation_problems(vecs: list[dict[str, Any]]) -> list[str]:
             if w is None:
                 out.append(f"{v['id']}: relation to unknown vector {rel['other']}")
                 continue
+            other_field = rel.get("other_field", rel["field"])
             for epoch, ks in v["expect"].get("keys", {}).items():
-                same = ks[rel["field"]] == w["expect"]["keys"][epoch][rel["field"]]
+                same = pick(ks, rel["field"]) == pick(w["expect"]["keys"][epoch], other_field)
                 if same != rel["same"]:
                     out.append(f"{v['id']}: {rel['field']} vs {rel['other']}: same={same}")
     return out
@@ -211,7 +244,10 @@ def main() -> int:
         print("vector set is not self-consistent:", *rel, sep="\n  ")
         return 2
     keys = man["keys"]
+    extension = man.get("extension")
     vector_set = f"{man.get('spec')} revision {man.get('revision', 'unversioned')}"
+    if extension:
+        vector_set += f", extension {extension}"
 
     a = Adapter(cmd)
     try:
@@ -224,6 +260,9 @@ def main() -> int:
             f"dialects {', '.join(dialects)}"
         )
         print(f"vectors {vector_set}")
+        if extension and extension not in info.get("extensions", []):
+            print(f"the adapter does not declare the {extension!r} extension: nothing to run")
+            return 2
         cells: dict[tuple[int, str], list[int]] = {}
         failures = []
         for v in vecs:
@@ -232,7 +271,7 @@ def main() -> int:
             if args.only and args.only not in v["id"]:
                 continue
             try:
-                why = run_vector(a, v, keys, level)
+                why = run_vector(a, v, keys, level, extension)
             except Exception as e:  # noqa: BLE001
                 why = f"{type(e).__name__}: {e}"
             c = cells.setdefault((v["level"], v["dialect"]), [0, 0])

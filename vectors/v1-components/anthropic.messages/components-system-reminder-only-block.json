@@ -1,0 +1,159 @@
+{
+  "id": "anthropic.messages/components-system-reminder-only-block",
+  "spec": "kvsig/1",
+  "level": 2,
+  "dialect": "anthropic.messages",
+  "category": "component-sys",
+  "description": "A block that loosens to nothing: two exact part ids, one loose part id.",
+  "input": {
+    "model": "m",
+    "max_tokens": 64,
+    "system": [
+      {
+        "type": "text",
+        "text": "Rules."
+      },
+      {
+        "type": "text",
+        "text": "<system-reminder>Today is Thursday.</system-reminder>"
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "t": "text",
+              "v": "Rules."
+            },
+            {
+              "t": "text",
+              "v": "<system-reminder>Today is Thursday.</system-reminder>"
+            }
+          ]
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgaJkcm9sZWZzeXN0ZW1lcGFydHOComF0ZHRleHRhdmZSdWxlcy6iYXRkdGV4dGF2eDU8c3lzdGVtLXJlbWluZGVyPlRvZGF5IGlzIFRodXJzZGF5Ljwvc3lzdGVtLXJlbWluZGVyPmV0b29sc4BobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmJoaQ==",
+    "loose": {
+      "head": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "t": "text",
+              "v": "Rules."
+            }
+          ]
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgaJkcm9sZWZzeXN0ZW1lcGFydHOBomF0ZHRleHRhdmZSdWxlcy5ldG9vbHOAaG1lc3NhZ2VzgaJkcm9sZWR1c2VyZXBhcnRzgaJhdGR0ZXh0YXZiaGk=",
+    "keys": {
+      "0": {
+        "head": "0035f422124fab620b6ab621c914f3f601",
+        "sys": "009836f68e51666a3f5c1e18e1a428a8de",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "006ab68e2caa01601261dfe441a3bd1f2f"
+        ],
+        "nodes": [
+          "0008c953b3a31e0ddb917cb1713c867ee1"
+        ],
+        "loose_head": "008db09f00375e5ed8bd25c0628bd001ad",
+        "loose_sys": "002ec053aa984252c66a0ae9b7b1f4b137",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "0030c8d514f10b514ce19f4962d66ed022"
+        ],
+        "loose_nodes": [
+          "00709c2758db27448887d9ce2d45ef2d7c"
+        ],
+        "conv": "00dafe15b39845bbd53f0b129959f40e90",
+        "tool_ids": [],
+        "loose_tool_ids": [],
+        "sys_parts": [
+          [
+            "0009acf45481622694d680c735e9977b9b",
+            "00f064d14f88a0d174740beba9590875a4"
+          ]
+        ],
+        "loose_sys_parts": [
+          [
+            "00cc7b35eb5bf460fb23530f6d6d5c365b"
+          ]
+        ]
+      },
+      "255": {
+        "head": "ff733a6c7709031ef536b17c5982a0e3de",
+        "sys": "ffa827b07c3010db30db890ec567589290",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ffc57fc60797f078abeac38d67d6aad3ef"
+        ],
+        "nodes": [
+          "ff21b1f9f33d3a37f4eb0e8a5f6c3243c5"
+        ],
+        "loose_head": "fff7a66b68cc95d77d5c36dc9c78d78a37",
+        "loose_sys": "ff9e7d6a1bdfadb4dbead578b26f24bf74",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "fff3f394cc6774553bf38b6cd1489fabfb"
+        ],
+        "loose_nodes": [
+          "ff22bdf58c6e30987a6a05fa8a0320eb53"
+        ],
+        "conv": "ff65e97c2b3815a75e1485b08b3bc4b952",
+        "tool_ids": [],
+        "loose_tool_ids": [],
+        "sys_parts": [
+          [
+            "ff1988ee750e7342b0778e6596017a7ae4",
+            "ffda34697bd5b20b8a2033b5d7c38c741f"
+          ]
+        ],
+        "loose_sys_parts": [
+          [
+            "ff07a4ba2b13c7f780f1ad7bef6ca38ae3"
+          ]
+        ]
+      }
+    }
+  }
+}

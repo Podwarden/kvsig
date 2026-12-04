@@ -8,6 +8,9 @@ as decision 0002 defines. It never imports kvsig. Any mismatch is a bug in the l
 the vectors or the spec text: the exit status is 1 and each mismatch is printed.
 
     python vectors/tools/xcheck.py [--vectors vectors/v1]      (needs cbor2)
+
+For a set with ``"extension": "components"`` in its manifest it also re-derives
+the component ids of decision 0006 (one per tool, one per head-message part).
 """
 
 from __future__ import annotations
@@ -206,6 +209,26 @@ def derive_ids(
     }
 
 
+def derive_components(
+    form: dict[str, Any], loose: dict[str, Any], key: bytes, epoch: int, scope: bytes
+) -> dict[str, Any]:
+    """Decision 0006, written from the text: ``tool`` over {"tool": t}, ``part``
+    over the head message with its parts replaced by the one part."""
+
+    def h(label: str, o: Any) -> str:
+        return H(key, epoch, label, scope, cbor(o)).hex()
+
+    def parts(m: dict[str, Any], label: str) -> list[str]:
+        return [h(label, {**m, "parts": [p]}) for p in m["parts"]]
+
+    return {
+        "tool_ids": [h("tool", {"tool": t}) for t in form["tools"]],
+        "loose_tool_ids": [h("loose/1:tool", {"tool": t}) for t in loose["tools"]],
+        "sys_parts": [parts(m, "part") for m in form["head"]],
+        "loose_sys_parts": [parts(m, "loose/1:part") for m in loose["head"]],
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--vectors", type=Path, default=ROOT / "vectors" / "v1")
@@ -247,6 +270,8 @@ def main() -> int:
             check(vid, "scope", hashlib.sha256(cbor(m)).digest(), scope)
         for epoch, want in exp["keys"].items():
             got = derive_ids(form, loose, keys[int(epoch)], int(epoch), scope, exp["stateful"])
+            if man.get("extension") == "components":
+                got |= derive_components(form, loose, keys[int(epoch)], int(epoch), scope)
             for fld, val in got.items():
                 check(vid, f"epoch {epoch} {fld}", val, want[fld])
                 ids_checked += 1

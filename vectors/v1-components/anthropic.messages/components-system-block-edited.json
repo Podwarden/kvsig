@@ -1,0 +1,203 @@
+{
+  "id": "anthropic.messages/components-system-block-edited",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "anthropic.messages",
+  "category": "component-sys",
+  "description": "The middle block changed: its part id differs, the first and last are equal.",
+  "input": {
+    "model": "m",
+    "max_tokens": 64,
+    "system": [
+      {
+        "type": "text",
+        "text": "Billing header."
+      },
+      {
+        "type": "text",
+        "text": "You are another agent."
+      },
+      {
+        "type": "text",
+        "text": "Long instructions."
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "t": "text",
+              "v": "Billing header."
+            },
+            {
+              "t": "text",
+              "v": "You are another agent."
+            },
+            {
+              "t": "text",
+              "v": "Long instructions."
+            }
+          ]
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgaJkcm9sZWZzeXN0ZW1lcGFydHODomF0ZHRleHRhdm9CaWxsaW5nIGhlYWRlci6iYXRkdGV4dGF2dllvdSBhcmUgYW5vdGhlciBhZ2VudC6iYXRkdGV4dGF2ckxvbmcgaW5zdHJ1Y3Rpb25zLmV0b29sc4BobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmJoaQ==",
+    "loose": {
+      "head": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "t": "text",
+              "v": "Billing header."
+            },
+            {
+              "t": "text",
+              "v": "You are another agent."
+            },
+            {
+              "t": "text",
+              "v": "Long instructions."
+            }
+          ]
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgaJkcm9sZWZzeXN0ZW1lcGFydHODomF0ZHRleHRhdm9CaWxsaW5nIGhlYWRlci6iYXRkdGV4dGF2dllvdSBhcmUgYW5vdGhlciBhZ2VudC6iYXRkdGV4dGF2ckxvbmcgaW5zdHJ1Y3Rpb25zLmV0b29sc4BobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmJoaQ==",
+    "keys": {
+      "0": {
+        "head": "0012b99369aa232194d61291761166be67",
+        "sys": "002cdaf7cf34a689571864c9cb46733ed7",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "006ab68e2caa01601261dfe441a3bd1f2f"
+        ],
+        "nodes": [
+          "007f5d2ed59fca098489d3c44f0a90adcf"
+        ],
+        "loose_head": "00c3446500948a6e662644f9ad1d41f71e",
+        "loose_sys": "00a70a3f1583a5e293f7c351e48db26066",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "0030c8d514f10b514ce19f4962d66ed022"
+        ],
+        "loose_nodes": [
+          "000382d20b3cc716c3034277640e6faefe"
+        ],
+        "conv": "00e1d19f5ef0c9e3831ee5af343e58de97",
+        "tool_ids": [],
+        "loose_tool_ids": [],
+        "sys_parts": [
+          [
+            "0086ee8365dd54645dd79704dc75e46815",
+            "00b8d8a7c2ec8830f53676ad5209c22990",
+            "004b2073491565ba98e3dd687273e131a5"
+          ]
+        ],
+        "loose_sys_parts": [
+          [
+            "00064e62d6115b31ea0a74bb33e9df4c4a",
+            "006e15e93366ecc86b4cd1b76603d05dca",
+            "00cf944fa4f0b4938c396a493181084afb"
+          ]
+        ]
+      },
+      "255": {
+        "head": "fff5e9ffd1d643780f1606427cc260d61c",
+        "sys": "ff62bb76f7e7f2829108544e3f2fd6b901",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ffc57fc60797f078abeac38d67d6aad3ef"
+        ],
+        "nodes": [
+          "ffe4bf1de1c13f908b6276f13a136d1a72"
+        ],
+        "loose_head": "ffc48f07baf988ab62a2eaaa7455f4a4d9",
+        "loose_sys": "ffe0a28665149dcb80a00944335a0ba692",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "fff3f394cc6774553bf38b6cd1489fabfb"
+        ],
+        "loose_nodes": [
+          "ff63d30db2781fedf3c2bda63f78aa54cb"
+        ],
+        "conv": "ffe1dd2dd02af6e4d9618e426b37c080c1",
+        "tool_ids": [],
+        "loose_tool_ids": [],
+        "sys_parts": [
+          [
+            "ff274e70f01b7c4998e21dfd2876b55168",
+            "ff05437c348443f8582fa83dffb60038b3",
+            "ff7ac6fc4f50330b08f2d3eac328b88792"
+          ]
+        ],
+        "loose_sys_parts": [
+          [
+            "ff0ed50f602a2390d645409b2881924fcf",
+            "ffc2e918965ae84a4cc37dfad3afbe589b",
+            "ffc911f1f0be5932c1a0c7f3856cb2e460"
+          ]
+        ]
+      }
+    }
+  },
+  "relations": [
+    {
+      "field": "sys",
+      "other": "anthropic.messages/components-system-3-blocks",
+      "same": false
+    },
+    {
+      "field": "sys_parts.0.0",
+      "other": "anthropic.messages/components-system-3-blocks",
+      "same": true
+    },
+    {
+      "field": "sys_parts.0.1",
+      "other": "anthropic.messages/components-system-3-blocks",
+      "same": false
+    },
+    {
+      "field": "sys_parts.0.2",
+      "other": "anthropic.messages/components-system-3-blocks",
+      "same": true
+    }
+  ]
+}
