@@ -53,6 +53,13 @@ class Record:
     output_tokens: int | None = None  # usage.completion_tokens, else the requested max_tokens
     output_tokens_from_usage: bool | None = None  # False: the requested value (no usage)
     load: int | None = None
+    # live TOK only: routing = tokenizing the prompt (in the driver, off the event loop) plus
+    # hashing and matching (`choose`); `route_us` is their sum
+    tokenize_us: float | None = None
+    match_us: float | None = None
+    # part 3 only: cost_usd / (prompt_tokens x the serving provider's uncached prompt price), a
+    # cost independent of the provider's price level (ruling R19); None if the provider is unknown
+    cost_index: float | None = None
 
 
 @dataclass

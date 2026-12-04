@@ -70,6 +70,7 @@ async def drive_sessions(
     gate: Callable[[Session, int], Awaitable[bool]] | None = None,
     stop: asyncio.Event | None = None,
     output_tokens: int | None = None,
+    prompt_tokens: Callable[[dict], list[int]] | None = None,
 ) -> list[Record]:
     """Run every session concurrently on the wall clock; records come back in send order.
 
@@ -82,6 +83,11 @@ async def drive_sessions(
     their next gate check at once instead of idling through the schedule. `output_tokens`, if
     given, is the fallback `Record.output_tokens` (the fixed `max_tokens`) when the response has no
     `usage.completion_tokens`; otherwise the server's count is stored.
+
+    `prompt_tokens(body)`, if given, tokenizes the prompt once per request, in a worker thread
+    (never on the event loop); its length replaces `count_tokens` and the tokens ride on the
+    `Request`, so a policy that needs them (TOK) does not tokenize again. For such a policy the
+    record's `route_us` is the measured tokenize time plus the `choose` (hash and match) time.
     """
     t0 = clock()
 
@@ -117,8 +123,14 @@ async def drive_sessions(
                 error=error,
             )
 
+        token_list: list[int] | None = None
+        tokenize_us: float | None = None
         try:
-            tokens = await asyncio.to_thread(count_tokens, body)
+            if prompt_tokens is None:
+                tokens = await asyncio.to_thread(count_tokens, body)
+            else:
+                token_list, tokenize_us = await asyncio.to_thread(_timed, prompt_tokens, body)
+                tokens = len(token_list)
         except Exception as exc:  # noqa: BLE001 - one odd body must not abort the run
             fail(f"count_tokens:{type(exc).__name__}")
             return
@@ -126,7 +138,7 @@ async def drive_sessions(
             fail("over_limit", tokens=tokens)
             return
         try:
-            req = Request(body, sess.id, k)
+            req = Request(body, sess.id, k, tokens=token_list)
             d = policy.choose(req, list(in_flight))
             if not 0 <= d.replica < n_replicas:
                 raise ValueError(f"replica {d.replica} of {n_replicas}")
@@ -134,6 +146,9 @@ async def drive_sessions(
         except Exception as exc:  # noqa: BLE001
             fail(f"policy:{type(exc).__name__}", tokens=tokens)
             return
+        # TOK's routing includes tokenizing; other policies never use the tokens
+        if not getattr(policy, "uses_tokens", False):
+            tokenize_us = None
         load = in_flight[d.replica]
         in_flight[d.replica] += 1
         try:
@@ -155,7 +170,7 @@ async def drive_sessions(
             cached_tokens=None if failed else out.cached_tokens,
             ttft_s=None if failed else out.ttft_s,
             reason=d.reason,
-            route_us=d.route_us,
+            route_us=d.route_us + (tokenize_us or 0.0),
             error=out.error,
             cost_usd=out.cost_usd,
             total_s=None if failed else out.total_s,
@@ -164,6 +179,8 @@ async def drive_sessions(
             ),
             output_tokens_from_usage=out.completion_tokens is not None,
             load=load,
+            tokenize_us=tokenize_us,
+            match_us=None if tokenize_us is None else d.route_us,
         )
 
     async def one_session(pos: int, start: float, sess: Session) -> None:
@@ -182,6 +199,13 @@ async def drive_sessions(
             if sess.turns:
                 tg.create_task(one_session(pos, start, sess))
     return [r for r in records if r is not None]
+
+
+def _timed(fn: Callable[[dict], list[int]], body: dict) -> tuple[list[int], float]:
+    """`fn(body)` and its duration in microseconds (measured in the calling thread)."""
+    t0 = time.perf_counter_ns()
+    out = fn(body)
+    return out, (time.perf_counter_ns() - t0) / 1000
 
 
 async def reset_caches(client: httpx.AsyncClient, endpoints: list[str]) -> None:
@@ -326,6 +350,7 @@ async def run_vllm(
             count_tokens=lambda body: len(tok.prompt_tokens(body)),
             max_prompt_tokens=cfg["max_prompt_tokens"],
             output_tokens=cfg["fixed_output_tokens"],
+            prompt_tokens=tok.prompt_tokens,
         )
     finally:
         if own:

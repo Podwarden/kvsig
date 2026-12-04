@@ -23,12 +23,20 @@ Reason = Literal["policy", "miss", "overload", "no_ids", "no_tokens"]
 log = logging.getLogger(__name__)
 Name = Literal["RR", "LL", "HDR", "KC", "KP", "TOK"]
 
+# TOK routes to the longest-match replica only when the match covers at least this share of the
+# request's full blocks, else by least-loaded ("miss"), like SGLang's cache-aware router
+# (ruling R20). A documented constant, not a config value: config v1 was frozen before it.
+TOK_MIN_MATCH = 0.5
+
 
 @dataclass
 class Request:
     body: dict
     session: str
     turn: int | None = None  # index in its session; lets TOK look up a precomputed table
+    # the prompt's tokens when the caller already has them (live drivers tokenize once, off the
+    # event loop); TOK then hashes these instead of tokenizing again
+    tokens: list[int] | None = None
 
 
 @dataclass
@@ -80,6 +88,7 @@ def _micros(t0: int) -> float:
 
 class _Base:
     name = ""
+    uses_tokens = False  # True: routing needs the prompt's tokens (live time includes tokenizing)
 
     def __init__(self, n: int):
         self.n = n
@@ -145,10 +154,17 @@ class Header(_Affinity):
 
 
 class _KvsigPolicy(_Affinity):
+    _last: tuple[Request, object] | None = None
+
     def _ids(self, req: Request):
+        """Ids of the request; `served` reuses what `choose` computed for the same request."""
+        if self._last is not None and self._last[0] is req:
+            return self._last[1]
         # canonicalize fails open (None) for bodies without ids; real errors raise.
         canon = canonicalize(req.body, "openai.chat")
-        return None if canon is None else ids(canon, self.key)
+        got = None if canon is None else ids(canon, self.key)
+        self._last = (req, got)
+        return got
 
 
 class KvsigConv(_KvsigPolicy):
@@ -190,12 +206,18 @@ class KvsigPrefix(_KvsigPolicy):
 
     def reset(self) -> None:
         self._owner.clear()
+        self._last = None
 
 
 class TokenPrefix(_Affinity):
-    """Replica that last received the longest block-hash prefix; else LL."""
+    """Token-prefix routing (SGLang-style, from router history).
+
+    The replica that last received the longest block-hash prefix of the prompt, if that match
+    covers at least `TOK_MIN_MATCH` of the prompt's full blocks; else LL ("miss").
+    """
 
     name = "TOK"
+    uses_tokens = True
 
     def __init__(
         self,
@@ -210,11 +232,24 @@ class TokenPrefix(_Affinity):
         self.table = table  # when set, block hashes come from it and nothing is tokenized
         self._owner: dict = {}
         self._warned: set[str] = set()
+        self._last: tuple[Request, list | None] | None = None
 
     def _blocks(self, req: Request) -> list | None:
-        """Block hashes of the prompt; None (logged once per type) if tokenizing fails."""
+        """Block hashes of the prompt; None (logged once per type) if tokenizing fails.
+
+        `served` reuses what `choose` computed for the same request object.
+        """
+        if self._last is not None and self._last[0] is req:
+            return self._last[1]
+        blocks = self._compute_blocks(req)
+        self._last = (req, blocks)
+        return blocks
+
+    def _compute_blocks(self, req: Request) -> list | None:
         if self.table is not None and req.turn is not None:
             return self.table.get(req.session, req.turn)[1].tolist()
+        if req.tokens is not None:
+            return block_hashes(req.tokens)
         try:
             assert self.tokenizer is not None
             return block_hashes(self.tokenizer.prompt_tokens(req.body))
@@ -230,8 +265,11 @@ class TokenPrefix(_Affinity):
         blocks = self._blocks(req)
         if blocks is None:
             return Decision(least_loaded(load), "no_tokens", _micros(t0))
-        for h in reversed(blocks):
+        for i in range(len(blocks) - 1, -1, -1):
+            h = blocks[i]
             if h in self._owner:
+                if i + 1 < TOK_MIN_MATCH * len(blocks):
+                    break  # the longest match is too short to be worth following
                 replica, reason = guarded(self._owner[h], load, self.guard)
                 return Decision(replica, reason, _micros(t0))
         return Decision(least_loaded(load), "miss", _micros(t0))
@@ -242,6 +280,7 @@ class TokenPrefix(_Affinity):
 
     def reset(self) -> None:
         self._owner.clear()
+        self._last = None
 
 
 def make(

@@ -204,3 +204,68 @@ def test_deterministic_across_instances(tok):
         pol("KC", tok).choose(Request(b, "s"), [0] * N).replica
         == pol("KC", tok).choose(Request(b, "s"), [0] * N).replica
     )
+
+
+# --- TOK threshold (ruling R20) and single tokenization (final review #2) ---
+
+
+def test_tok_min_match_constant():
+    from kvbench.policies import TOK_MIN_MATCH
+
+    assert TOK_MIN_MATCH == 0.5
+
+
+def test_tok_short_match_is_ll_miss(tok):
+    from kvbench.tokens import block_hashes
+
+    p = pol("TOK", tok)
+    p.served(Request(body(words(0, 40)), "A"), 3)
+    long_tail = body(words(0, 40), words(200, 160))
+    n_blocks = len(block_hashes(tok.prompt_tokens(long_tail)))
+    load = [0, 0, 0, 0]
+    d = p.choose(Request(long_tail, "B"), [1, 1, 0, 1])
+    assert n_blocks >= 8  # the 40 shared words are under half of the blocks
+    assert (d.replica, d.reason) == (2, "miss")
+    short_tail = body(words(0, 40), words(200, 8))
+    d = p.choose(Request(short_tail, "C"), load)
+    assert (d.replica, d.reason) == (3, "policy")
+
+
+def test_tok_uses_request_tokens_without_tokenizing(tok):
+    class Broken:
+        def prompt_tokens(self, body, add_generation_prompt=True):
+            raise RuntimeError("must not tokenize")
+
+    b = body(words(0, 60))
+    tokens = tok.prompt_tokens(b)
+    p = make("TOK", N, guard=GUARD, key=TEST_KEY, tokenizer=Broken())
+    p.served(Request(b, "A", tokens=tokens), 1)
+    d = p.choose(Request(b, "B", tokens=tokens), [0] * N)
+    assert (d.replica, d.reason) == (1, "policy")
+
+
+def test_served_reuses_what_choose_computed(tok, monkeypatch):
+    calls = []
+
+    class Counting:
+        def prompt_tokens(self, body, add_generation_prompt=True):
+            calls.append(1)
+            return tok.prompt_tokens(body)
+
+    p = make("TOK", N, guard=GUARD, key=TEST_KEY, tokenizer=Counting())
+    req = Request(body(words(0, 60)), "A")
+    d = p.choose(req, [0] * N)
+    p.served(req, d.replica)
+    assert len(calls) == 1
+    p.served(Request(body(words(0, 60)), "A"), 0)  # a different request: computed afresh
+    assert len(calls) == 2
+
+    import kvbench.policies as policies
+
+    real = policies.ids
+    n_ids = []
+    monkeypatch.setattr(policies, "ids", lambda *a: n_ids.append(1) or real(*a))
+    kp = pol("KP", tok)
+    req = Request(body("a", "b", "c"), "s")
+    kp.served(req, kp.choose(req, [0] * N).replica)
+    assert len(n_ids) == 1

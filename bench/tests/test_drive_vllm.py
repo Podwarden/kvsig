@@ -291,3 +291,53 @@ def test_output_tokens_is_the_servers_count_else_the_requested_one():
     assert r.output_tokens == 5 and r.output_tokens_from_usage is True  # asked for 16
     (r,) = run([FakeOpenAI(no_usage=True)], rr(1), [(0.0, session("a", 1, words=10))])
     assert r.output_tokens == 16 and r.output_tokens_from_usage is False  # fallback, marked
+
+
+class CountingIntTok:
+    """Integer tokens (one per word); records each call and the thread it ran on."""
+
+    def __init__(self):
+        import threading
+
+        self.threads: list = []
+        self._threading = threading
+
+    def prompt_tokens(self, body):
+        import zlib
+
+        self.threads.append(self._threading.current_thread())
+        text = " ".join(str(m.get("content") or "") for m in body["messages"])
+        return [zlib.crc32(w.encode()) % 50000 for w in text.split()]
+
+
+def test_tok_live_tokenizes_once_off_the_loop_and_times_both_steps():
+    import threading
+
+    tok = CountingIntTok()
+    pol = make("TOK", 2, guard=2.0, key=TEST_KEY, tokenizer=tok)
+
+    async def go():
+        servers = [FakeOpenAI(), FakeOpenAI()]
+        for s in servers:
+            await s.__aenter__()
+        try:
+            return await run_vllm(
+                [s.url for s in servers], pol, [(0.0, session("a", 3, words=40))], CFG,
+                tok=tok, served_model="m",
+            )  # fmt: skip
+        finally:
+            for s in servers:
+                await s.__aexit__(None, None, None)
+
+    recs = asyncio.run(go())
+    assert len(recs) == 3 and all(r.error is None for r in recs)
+    assert len(tok.threads) == 3  # once per request: neither choose nor served tokenized again
+    assert all(t is not threading.main_thread() for t in tok.threads)
+    for r in recs:
+        assert r.tokenize_us is not None and r.tokenize_us > 0 and r.match_us is not None
+        assert r.route_us == pytest.approx(r.tokenize_us + r.match_us)
+
+
+def test_non_token_policies_do_not_count_tokenize_time():
+    (r,) = run([FakeOpenAI()], rr(1), [(0.0, session("a", 1))])
+    assert r.tokenize_us is None and r.match_us is None
