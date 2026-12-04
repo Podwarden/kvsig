@@ -102,7 +102,7 @@ This is a <strong>draft</strong>. The identifiers it produces are stable: the ca
 <h2 id="news">1. What's new</h2>
 <dl>
 <dt>4 December 2026</dt>
-<dd>kvsig.org opens. Rust core and drop-in accelerator <code>kvsig-native</code> 0.1.0, with <code>kvsig</code> 0.2.0 for Python (release in progress). Component identifiers proposed (decision 0006), with a separate vector set <code>vectors/v1-components</code> (23 vectors). No existing identifier changes.</dd>
+<dd>kvsig.org opens. Rust core and drop-in accelerator <code>kvsig-native</code> 0.1.0, with <code>kvsig</code> 0.2.0 for Python, both on PyPI: <code>pip install 'kvsig[native]'</code>. Component identifiers proposed (decision 0006), with a separate vector set <code>vectors/v1-components</code> (23 vectors). No existing identifier changes.</dd>
 <dt>22 November 2026</dt>
 <dd>Reference library <code>kvsig</code> 0.1.0 released for Python, and <code>@kvsig/core</code> 0.1.0 for TypeScript. Compatibility policy published. Experimental loose profile <code>loose/2</code> proposed (decision 0005).</dd>
 <dt>21 November 2026</dt>
@@ -176,7 +176,7 @@ An implementation conforms when it reproduces every vector in the set it claims.
 <tr>
 <td>Python</td>
 <td><code>kvsig</code> (PyPI)</td>
-<td>0.1.0; 0.2.0 in progress</td>
+<td>0.2.0</td>
 <td>Reference</td>
 <td>232/232, Level 3</td>
 </tr>
@@ -190,7 +190,7 @@ An implementation conforms when it reproduces every vector in the set it claims.
 <tr>
 <td>Rust</td>
 <td><code>kvsig-native</code> (PyPI)</td>
-<td>0.1.0, release in progress</td>
+<td>0.1.0</td>
 <td>Accelerator for the Python package</td>
 <td>232/232, Level 3</td>
 </tr>
@@ -201,7 +201,7 @@ An implementation conforms when it reproduces every vector in the set it claims.
 <p>Level 3 means every vector for all three dialects: OpenAI Chat Completions, OpenAI Responses and Anthropic Messages. The development versions of all three, in the repository, also pass the proposed component-identifier set <code>vectors/v1-components</code>.</p>
 
 <h2 id="example">4. An example</h2>
-<pre>$ pip install kvsig
+<pre>$ pip install 'kvsig[native]'    # or plain kvsig: same ids, slower
 
 from kvsig import Key, canonicalize, ids
 
