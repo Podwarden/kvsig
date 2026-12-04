@@ -22,7 +22,7 @@ from kvsig.keys import TEST_KEY, InMemoryKeyProvider, Key, KeyProvider, KeyRing
 from kvsig.loose import LOOSE_V1, LOOSE_V2, LooseProfile, loose
 from kvsig.model import DEFAULT_MAX_BYTES, Budget, Canon, Message, NoIds, finish
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "DEFAULT_MAX_BYTES",
