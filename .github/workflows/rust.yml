@@ -52,6 +52,8 @@ jobs:
           .venv/bin/maturin develop --release -m rust/py/Cargo.toml
       - name: Conformance runner against the native backend
         run: .venv/bin/python conformance/run.py -v -- .venv/bin/python conformance/adapters/native_adapter.py
+      - name: Conformance runner, components extension (decision 0006)
+        run: .venv/bin/python conformance/run.py -v --vectors vectors/v1-components -- .venv/bin/python conformance/adapters/native_adapter.py
       - name: Differential test, 20000 bodies per dialect
         working-directory: python
         env:
