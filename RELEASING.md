@@ -55,6 +55,36 @@ A release that changes canonical bytes or ids for an existing spec label or
 loose profile is not allowed; see
 [Versioning and compatibility](SPEC.md#versioning-and-compatibility).
 
+## Native accelerator (`kvsig-native`)
+
+`rust/` builds the wheels for the PyPI project `kvsig-native` (module
+`kvsig_native`; it does not depend on `kvsig`). The pure `kvsig` wheel stays
+pure; `pip install 'kvsig[native]'` pulls `kvsig-native` in.
+
+[`.github/workflows/release-native.yml`](.github/workflows/release-native.yml)
+builds one abi3 wheel (Python 3.10+) per platform with maturin-action: Linux
+x86_64 and aarch64 (manylinux), macOS arm64 and x86_64, Windows x64, plus an
+sdist, and uploads them as workflow artifacts. It publishes nothing. It runs
+on pull requests that touch `rust/`, from the Actions tab, or on a
+`kvsig-native-v*` tag.
+
+1. Bump `version` in `rust/Cargo.toml` and `rust/pyproject.toml` together, and
+   `NATIVE_ABI` in `python/src/kvsig/_backend.py` plus `ABI` in
+   `rust/py/src/lib.rs` if the interface between the two changed.
+2. Check `rust.yml` and `python.yml` (both backends on 3.10 to 3.13) are green.
+3. Run `release-native`, download the artifacts, `twine check` them, and upload
+   with a PyPI project-scoped token or trusted publishing, as for `kvsig`
+   (set up the `kvsig-native` project first, as in the one-time setup above).
+4. Publish `kvsig-native` before a `kvsig` release that raises the
+   `kvsig[native]` pin.
+5. After the first `kvsig-native` release, run `uv lock` in `python/`, commit
+   the lock, and drop `UV_FROZEN` from `python.yml`. Until then `uv` cannot
+   resolve the `native` extra, so run `uv run --frozen` locally.
+
+The same compatibility rule applies: no release may change canonical bytes or
+ids for an existing spec label or loose profile; the differential test and the
+vectors enforce it.
+
 ## TypeScript package (`@kvsig/core`)
 
 Published to npm by [`.github/workflows/release-js.yml`](.github/workflows/release-js.yml)

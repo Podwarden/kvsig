@@ -39,6 +39,10 @@ classifiers = [
 ]
 dependencies = []
 
+[project.optional-dependencies]
+# The Rust accelerator (same results, faster); see ../rust/README.md.
+native = ["kvsig-native>=0.1,<0.2"]
+
 [project.urls]
 Homepage = "https://github.com/Podwarden/kvsig"
 Source = "https://github.com/Podwarden/kvsig"

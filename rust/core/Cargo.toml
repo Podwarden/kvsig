@@ -1,0 +1,24 @@
+[package]
+name = "kvsig-core"
+description = "kvsig/1 core: canonical form, loose profile, deterministic CBOR and keyed ids"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sha2 = "0.10"
+smallvec = "1"
+
+# On aarch64 the pure-Rust SHA-256 does not use the CPU's SHA-2 instructions
+# everywhere (macOS in particular); the assembly backend does (about 6x faster).
+# sha2-asm does not build with MSVC.
+[target.'cfg(all(target_arch = "aarch64", not(target_env = "msvc")))'.dependencies]
+sha2 = { version = "0.10", features = ["asm"] }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order", "unbounded_depth"] }
+base64 = "0.22"
+serde = "1"
