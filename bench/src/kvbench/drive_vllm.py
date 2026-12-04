@@ -43,6 +43,7 @@ class Outcome:
     """What one request came to. `error` set means ttft/cached are None."""
 
     ttft_s: float | None = None
+    total_s: float | None = None  # send to end of stream
     cached_tokens: int | None = None
     prompt_tokens: int | None = None  # None: keep the tokenizer's count
     error: str | None = None
@@ -67,6 +68,7 @@ async def drive_sessions(
     clock: Callable[[], float] = time.monotonic,
     gate: Callable[[Session, int], Awaitable[bool]] | None = None,
     stop: asyncio.Event | None = None,
+    output_tokens: int | None = None,
 ) -> list[Record]:
     """Run every session concurrently on the wall clock; records come back in send order.
 
@@ -76,7 +78,8 @@ async def drive_sessions(
     `gate(session, turn)`, if given, is awaited before each turn; False ends that session
     (no record, nothing sent): the budget stop of the OpenRouter driver. `stop`, if given, is
     an event whose setting wakes every pending sleep (start times, gaps) so the sessions reach
-    their next gate check at once instead of idling through the schedule.
+    their next gate check at once instead of idling through the schedule. `output_tokens`, if
+    given, is stored on every sent record (the fixed `max_tokens`).
     """
     t0 = clock()
 
@@ -129,6 +132,7 @@ async def drive_sessions(
         except Exception as exc:  # noqa: BLE001
             fail(f"policy:{type(exc).__name__}", tokens=tokens)
             return
+        load = in_flight[d.replica]
         in_flight[d.replica] += 1
         try:
             out = await send(body, d.replica)
@@ -152,6 +156,9 @@ async def drive_sessions(
             route_us=d.route_us,
             error=out.error,
             cost_usd=out.cost_usd,
+            total_s=None if failed else out.total_s,
+            output_tokens=output_tokens,
+            load=load,
         )
 
     async def one_session(pos: int, start: float, sess: Session) -> None:
@@ -227,6 +234,7 @@ async def _stream_request(
                 provider = chunk["provider"]
             if t_first is None and _has_token(chunk):
                 t_first = clock()
+    t_end = clock()
     cached = prompt = cost = None
     if isinstance(usage, dict):
         prompt = usage.get("prompt_tokens")
@@ -238,6 +246,7 @@ async def _stream_request(
             cached = details.get("cached_tokens")
     return Outcome(
         ttft_s=None if t_first is None else t_first - t_send,
+        total_s=t_end - t_send,
         cached_tokens=cached,
         prompt_tokens=prompt,
         error=None if t_first is not None else "no_output",
@@ -307,6 +316,7 @@ async def run_vllm(
             send,
             count_tokens=lambda body: len(tok.prompt_tokens(body)),
             max_prompt_tokens=cfg["max_prompt_tokens"],
+            output_tokens=cfg["fixed_output_tokens"],
         )
     finally:
         if own:

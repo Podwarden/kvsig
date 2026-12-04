@@ -47,6 +47,11 @@ class Record:
     error: str | None
     cost_usd: float | None = None
     predicted_tokens: int | None = None
+    # live runs only (None in the simulator): wall time to the last token, generated tokens
+    # requested, and requests already in flight on the chosen replica when this one was sent
+    total_s: float | None = None
+    output_tokens: int | None = None
+    load: int | None = None
 
 
 @dataclass

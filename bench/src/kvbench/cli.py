@@ -11,13 +11,14 @@ import sys
 import tempfile
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import kvsig
 
 from kvbench import datasets, drive_openrouter
 from kvbench.drive_vllm import DEFAULT_TIMEOUT_S, ResetError, run_vllm
+from kvbench.fit import fit_service_detail
 from kvbench.metrics import bar, summarize
 from kvbench.policies import make
 from kvbench.sim import Record, SimSettings, simulate
@@ -313,6 +314,54 @@ def _add_sim(p: argparse.ArgumentParser) -> None:
     )
 
 
+# --- fit --------------------------------------------------------------------------------------
+
+NULL_SERVICE = '"service": {"a": null, "b": null, "c": null}'
+
+
+def _read_dir(d: Path) -> list[Record]:
+    """Every record under `d/*.jsonl`; a record without output_tokens gets the setting's."""
+    out: list[Record] = []
+    for path in sorted(d.glob("*.jsonl")):
+        recs, setting = read_records_with_setting(path)
+        fixed = setting.get("fixed_output_tokens")
+        out += [
+            r if r.output_tokens or not fixed else replace(r, output_tokens=fixed) for r in recs
+        ]
+    return out
+
+
+def cmd_fit(args: argparse.Namespace) -> int:
+    """a, b from part 2, c from part2-calibration; written to the config only if all are null."""
+    path = Path(args.config)
+    cfg = load_config(path)
+    if any(cfg.get("service", {}).get(k) is not None for k in "abc"):
+        print("config service is already set; v1 may change only its null fields", file=sys.stderr)
+        return 1
+    d = results_dir(args)
+    part2, calib = _read_dir(d / "part2"), _read_dir(d / "part2-calibration")
+    if not part2 or not calib:
+        print(f"need records under {d}/part2 and {d}/part2-calibration", file=sys.stderr)
+        return 1
+    try:
+        fit = fit_service_detail(part2, calib)
+    except ValueError as exc:
+        print(f"fit failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"a = {fit['a']:.6f} s   b = {fit['b']:.3e} s/token   R2(prefill) = {fit['r2_prefill']:.4f}")
+    print(f"c = {fit['c']:.6f} s/token   R2(decode) = {fit['r2_decode']:.4f}")
+    print(f"prefill fit used: {fit['prefill_selection']}; decode records: {fit['decode_records']}")
+    text = path.read_text()
+    new = json.dumps({k: fit[k] for k in "abc"})
+    if NULL_SERVICE in text:
+        text = text.replace(NULL_SERVICE, f'"service": {new}', 1)  # keeps the file's layout
+    else:
+        cfg["service"] = {k: fit[k] for k in "abc"}
+        text = json.dumps(cfg, indent=2) + "\n"
+    path.write_text(text)
+    return 0
+
+
 # --- report -----------------------------------------------------------------------------------
 
 
@@ -550,6 +599,7 @@ register("build-workload", cmd_build_workload, _add_build_workload, "select and 
 register("sim", cmd_sim, _add_sim, "run the simulator sweep")
 register("run-vllm", cmd_run_vllm, _add_run_vllm, "part 2: replay against vLLM replicas")
 register("run-openrouter", cmd_run_openrouter, _add_run_openrouter, "part 3: OpenRouter arms")
+register("fit", cmd_fit, None, "fit service constants a, b, c from part 2")
 register("report", cmd_report, _add_report, "summaries and bar verdict")
 
 
