@@ -3,15 +3,17 @@
 Status: **proposed**, open for comment. Implemented in the Python reference
 package (`Ids.tool_ids`, `loose_tool_ids`, `sys_parts`, `loose_sys_parts`) and
 pinned by `vectors/v1-components` (23 vectors, re-derived independently by
-`vectors/tools/xcheck.py`), and in the Rust core (`kvsig-native`, native ABI
-2), which passes the same vectors. Not yet in `@kvsig/core`.
+`vectors/tools/xcheck.py`), in the Rust core (`kvsig-native`, native ABI 2)
+and in `@kvsig/core`, which pass the same vectors.
 
 Measured cost (Python, a head of 3 system blocks of about 25 KB and 25 tools of
 about 1.5 KB): 0.30 ms per new head, against 3.0 ms for the whole cold
 `ids()` call; nothing on a warm cache, where the component ids come from the
 head entry. In the Rust core, on the 194 KB, 460-message benchmark request:
 about 45 us more per cold call (1.29 to 1.34 ms) and about 11 us more warm
-(868 to 879 us), the warm part being the four extra Python tuples.
+(868 to 879 us), the warm part being the four extra Python tuples. In
+`@kvsig/core`, which has no id cache: about 1 ms more per `ids()` call on a
+25-tool, 25 KB system prompt (7.7 to 8.7 ms).
 
 ## Question
 

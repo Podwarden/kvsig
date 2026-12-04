@@ -63,7 +63,7 @@ function handle(req) {
   const op = req.get("op");
   const dialect = req.get("dialect");
   if (op === "info") {
-    return { ok: true, name: "kvsig-ts", version: VERSION, spec: SPEC_LABEL, levels: 3, dialects: [...SUPPORTED] };
+    return { ok: true, name: "kvsig-ts", version: VERSION, spec: SPEC_LABEL, levels: 3, dialects: [...SUPPORTED], extensions: ["components"] };
   }
   if (op === "scope") {
     const tenant = req.get("tenant_b64");
@@ -91,6 +91,10 @@ function handle(req) {
     const out = {};
     for (const f of ["head", "sys", "tools", "msgs", "nodes", "loose_head", "loose_sys", "loose_tools", "loose_msgs", "loose_nodes", "conv"]) {
       out[f] = i[f];
+    }
+    // Component ids (decision 0006) only when asked for, as in the Python adapter.
+    if (req.get("components") === true) {
+      for (const f of ["tool_ids", "loose_tool_ids", "sys_parts", "loose_sys_parts"]) out[f] = i[f];
     }
     return { ok: true, none: false, ids: out };
   }

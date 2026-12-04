@@ -45,7 +45,10 @@ keys. The Rust core returns them too: `kvsig-native` passes
 `vectors/v1-components` in pure Rust and through the conformance runner, and
 its native interface version goes to 2 (`NATIVE_ABI` / `ABI`), so a `kvsig`
 with component ids never loads a `kvsig_native` without them. `@kvsig/core`
-does not return them yet.
+returns them too (same field names), passes `vectors/v1-components` in its own
+tests and through the conformance runner, and declares the `components`
+extension. It has no id cache, so they cost about 1 ms more per `ids()` call on
+a head of 25 tools and a 25 KB system prompt (7.7 to 8.7 ms).
 
 ### @kvsig/core 0.1.0 (TypeScript, draft 0.1 of `kvsig/1`)
 

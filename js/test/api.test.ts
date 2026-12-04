@@ -176,3 +176,33 @@ describe("loose profiles", () => {
     expect(a2.loose_msgs[0]).not.toBe(ids(a, TEST_KEY).loose_msgs[0]);
   });
 });
+
+describe("component ids (decision 0006)", () => {
+  const tool = (name: string, description: string) => ({ name, description, input_schema: { type: "object" } });
+  const anth = (system: unknown, tools: unknown[]) =>
+    canonicalize(
+      { model: "m", max_tokens: 1, system, tools, messages: [{ role: "user", content: "hi" }] },
+      "anthropic.messages",
+    )!;
+  const tools = Array.from({ length: 20 }, (_, i) => tool(`t${i}`, `Tool ${i}`));
+
+  it("an edited tool changes only its own id; a reorder keeps the set", () => {
+    const a = ids(anth("S", tools), TEST_KEY);
+    const edited = [...tools];
+    edited[7] = tool("t7", "Tool 7, edited");
+    const b = ids(anth("S", edited), TEST_KEY);
+    expect(a.tool_ids.map((x, i) => x !== b.tool_ids[i])).toEqual(tools.map((_, i) => i === 7));
+    const r = ids(anth("S", [...tools].reverse()), TEST_KEY);
+    expect(r.tools).not.toBe(a.tools);
+    expect([...r.tool_ids].sort()).toEqual([...a.tool_ids].sort());
+  });
+
+  it("gives one id per system block; a string equals one block", () => {
+    const blocks = ["Billing.", "You are an agent.", "Rules."].map((text) => ({ type: "text", text }));
+    const three = ids(anth(blocks, []), TEST_KEY);
+    expect(three.sys_parts.map((p) => p.length)).toEqual([3]);
+    const one = ids(anth([blocks[1]], []), TEST_KEY);
+    expect(ids(anth("You are an agent.", []), TEST_KEY).sys_parts).toEqual(one.sys_parts);
+    expect(three.sys_parts[0]![1]).toBe(one.sys_parts[0]![0]);
+  });
+});
