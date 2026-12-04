@@ -10,7 +10,7 @@
 <body>
 
 <p class="nav">
-<a href="/">Home</a> | <a href="/spec/">Specification</a> | <a href="#vectors">Test vectors</a> | <a href="#impl">Implementations</a> | <a href="#decisions">Decisions</a> | <a href="#participate">Participate</a> | <a href="https://github.com/Podwarden/kvsig">Source</a>
+<a href="/">Home</a> | <a href="/spec/">Specification</a> | <a href="#benefits">Who benefits</a> | <a href="#vectors">Test vectors</a> | <a href="#impl">Implementations</a> | <a href="#decisions">Decisions</a> | <a href="#participate">Participate</a> | <a href="https://github.com/Podwarden/kvsig">Source</a>
 </p>
 <hr>
 
@@ -80,6 +80,53 @@ POST /v1/messages          (no session header)
 gateway: conv = kvsig(body, key)
          route by conv</pre>
 </div>
+
+<h2 id="benefits">Who benefits</h2>
+<p>
+kvsig is useful wherever more than one component handles the same chat traffic and needs to know which requests belong together. Nothing changes in the client.
+</p>
+<div class="wide">
+<table border="1" cellpadding="4" cellspacing="0">
+<thead>
+<tr>
+<th>If you build or run</th>
+<th>kvsig gives you</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A gateway, proxy or router in front of inference servers</td>
+<td>Session affinity without a session header: each turn of a conversation can go to the replica that already holds its prompt cache, so more of the prompt is served from cache and the first token comes sooner.</td>
+</tr>
+<tr>
+<td>An inference server or KV-cache layer</td>
+<td>A stable key for the conversation and for each prefix of it, for decisions such as which cached prefixes to keep, offload or evict, and for per-conversation metrics.</td>
+</tr>
+<tr>
+<td>Logging, tracing or usage accounting</td>
+<td>Requests grouped into conversations, and a new conversation told apart from a continued one, without an SDK in the client. The identifiers carry no content, so they are safe to store next to metrics.</td>
+</tr>
+<tr>
+<td>A stack of several components</td>
+<td>One identifier that the gateway, the router, the engine and the logs all compute independently and agree on, whether the request came as OpenAI Chat Completions, OpenAI Responses or Anthropic Messages.</td>
+</tr>
+<tr>
+<td>A deployment with privacy obligations</td>
+<td>Keyed identifiers: without the deployment key they reveal nothing about the content and cannot be linked to another deployment's. Keys rotate by epoch.</td>
+</tr>
+<tr>
+<td>A client or an agent</td>
+<td>Nothing to do. The benefits above apply to the traffic you already send.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>
+<strong>What adopting it costs.</strong> One library (Python, TypeScript or Rust), one secret key per deployment, and about 1 to 2 ms per request for a 190 KB conversation with the Rust accelerator. The identifiers are pinned by public test vectors, so two implementations either agree or one of them has a bug.
+</p>
+<p>
+<strong>Measurements.</strong> A benchmark of routing by kvsig identifier against round-robin routing, on agent traffic across several replicas, is in preparation and will be published here.
+</p>
 
 <h2>Status of this work</h2>
 <p>
