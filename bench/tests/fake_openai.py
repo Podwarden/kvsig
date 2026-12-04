@@ -26,6 +26,12 @@ class FakeOpenAI:
         reasoning_only: bool = False,  # emit reasoning deltas instead of content
         reasoning_then_content: float = 0.0,  # reasoning chunk, this pause, then content
         reset_status: int = 200,
+        provider: str | None = None,  # OpenRouter: top-level `provider` of every chunk
+        echo_pin: bool = False,  # answer with the pinned provider.order[0] (wins over provider)
+        cost: float | None = None,  # OpenRouter: usage.cost
+        key_usage: float = 0.0,  # GET /api/v1/key data.usage
+        bill: float = 0.0,  # added to key_usage per completion (the key counter moves)
+        key_status: int = 200,
     ):
         self.reply = reply
         self.prompt_tokens = prompt_tokens
@@ -38,6 +44,14 @@ class FakeOpenAI:
         self.reasoning_only = reasoning_only
         self.reasoning_then_content = reasoning_then_content
         self.reset_status = reset_status
+        self.provider = provider
+        self.echo_pin = echo_pin
+        self.cost = cost
+        self.key_usage = key_usage
+        self.bill = bill
+        self.key_status = key_status
+        self.key_calls = 0
+        self.key_auth: list[str | None] = []
         self.reset_calls = 0
         self.requests: list[dict] = []
         self.url = ""
@@ -46,6 +60,8 @@ class FakeOpenAI:
     async def __aenter__(self) -> FakeOpenAI:
         app = web.Application()
         app.router.add_post("/v1/chat/completions", self._completions)
+        app.router.add_post("/api/v1/chat/completions", self._completions)
+        app.router.add_get("/api/v1/key", self._key)
         app.router.add_post("/reset_prefix_cache", self._reset)
         self._runner = web.AppRunner(app)
         await self._runner.setup()
@@ -63,8 +79,17 @@ class FakeOpenAI:
         self.reset_calls += 1
         return web.Response(status=self.reset_status)
 
+    async def _key(self, request: web.Request) -> web.Response:
+        self.key_calls += 1
+        self.key_auth.append(request.headers.get("Authorization"))
+        if self.key_status != 200:
+            return web.json_response({"error": "forced"}, status=self.key_status)
+        return web.json_response({"data": {"usage": self.key_usage, "limit": None}})
+
     async def _completions(self, request: web.Request) -> web.StreamResponse:
-        self.requests.append(await request.json())
+        body = await request.json()
+        self.requests.append(body)
+        self.key_usage += self.bill
         if self.delay:
             await asyncio.sleep(self.delay)
         if self.status is not None:
@@ -76,8 +101,16 @@ class FakeOpenAI:
             data = obj if isinstance(obj, str) else json.dumps(obj)
             await resp.write(f"data: {data}\n\n".encode())
 
+        who = self.provider
+        if self.echo_pin:
+            order = (body.get("provider") or {}).get("order") or []
+            who = order[0] if order else who
+
         def chunk(delta: dict) -> dict:
-            return {"choices": [{"index": 0, "delta": delta, "finish_reason": None}]}
+            out = {"choices": [{"index": 0, "delta": delta, "finish_reason": None}]}
+            if who is not None:
+                out["provider"] = who
+            return out
 
         await send(chunk({"role": "assistant", "content": ""}))  # role chunk: not a token
         if self.first_chunk_delay:
@@ -95,7 +128,12 @@ class FakeOpenAI:
             usage: dict = {"prompt_tokens": self.prompt_tokens, "completion_tokens": 3}
             if not self.no_details:
                 usage["prompt_tokens_details"] = {"cached_tokens": self.cached_tokens}
-            await send({"choices": [], "usage": usage})
+            if self.cost is not None:
+                usage["cost"] = self.cost
+            final = {"choices": [], "usage": usage}
+            if who is not None:
+                final["provider"] = who
+            await send(final)
         await send("[DONE]")
         await resp.write_eof()
         return resp

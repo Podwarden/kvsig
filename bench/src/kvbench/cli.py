@@ -14,9 +14,10 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict
 from pathlib import Path
 
+import httpx
 import kvsig
 
-from kvbench import datasets
+from kvbench import datasets, drive_openrouter
 from kvbench.drive_vllm import DEFAULT_TIMEOUT_S, ResetError, run_vllm
 from kvbench.metrics import bar, summarize
 from kvbench.policies import make
@@ -453,6 +454,98 @@ def _add_run_vllm(p: argparse.ArgumentParser) -> None:
     p.add_argument("--workload", help="workload.jsonl (default: results/<config>/workload.jsonl)")
 
 
+# --- run-openrouter ---------------------------------------------------------------------------
+
+
+def cmd_run_openrouter(args: argparse.Namespace) -> int:
+    """Part 3: the arms over OpenRouter providers, sequentially, under one budget."""
+    key = os.environ.get("OPENROUTER_API_KEY")
+    if not key:
+        print("set OPENROUTER_API_KEY in the environment", file=sys.stderr)
+        return 2
+    cfg = load_config(args.config)
+    arms = [a.strip() for a in args.arms.split(",") if a.strip()]
+    bad = [a for a in arms if a not in drive_openrouter.ARMS]
+    if not arms or bad:
+        print(f"--arms must be from {drive_openrouter.ARMS} (bad: {bad})", file=sys.stderr)
+        return 2
+    if not cfg["part3"].get("model") or not cfg["part3"].get("providers"):
+        print("config part3.model and part3.providers must be set", file=sys.stderr)
+        return 2
+    if not 0 < args.stop_usd <= drive_openrouter.MAX_STOP_USD:
+        print(f"--stop-usd must be in (0, {drive_openrouter.MAX_STOP_USD}]", file=sys.stderr)
+        return 2
+    work = results_dir(args)
+    sessions = read_workload(Path(args.workload) if args.workload else work / "workload.jsonl")
+    planned = len(sessions) if args.sessions is None else min(args.sessions, len(sessions))
+    sessions = sessions[:planned]
+    committed = cfg["committed"]
+    at = schedule(sessions, rate_per_s=cfg["rate_per_s"][committed["rate"]], seed=cfg["seed"])
+    if args.dry_run:
+        arms, at = ["RR-P"], [(0.0, sessions[0])] if sessions else []
+    out = work / "part3"
+    common = {
+        "api_key": key,
+        "stop_usd": args.stop_usd,
+        "base_url": args.base_url,
+        "timeout_s": args.timeout,
+    }
+
+    async def run_all() -> int:
+        # one baseline for every arm: --stop-usd bounds the whole run, not each arm
+        async with httpx.AsyncClient(
+            trust_env=False, headers={"Authorization": f"Bearer {key}"}
+        ) as client:
+            baseline = await drive_openrouter.fetch_usage(client, args.base_url.rstrip("/"))
+        status = 0
+        for arm in arms:
+            meta: dict = {}
+            records = await drive_openrouter.run_openrouter(
+                arm, at, cfg, baseline=baseline, meta=meta, **common
+            )
+            if args.dry_run:
+                est = drive_openrouter.dry_run_estimate(
+                    records, planned, stop_usd=args.stop_usd, arms=len(drive_openrouter.ARMS)
+                )
+                print(json.dumps({"dry_run": est, "setting": meta}))
+            else:
+                setting = {**meta, "sessions": len(sessions), "rate": committed["rate"]}
+                _write_jsonl(
+                    out / f"{arm}.jsonl", ({**asdict(r), "setting": setting} for r in records)
+                )
+            breakdown = Counter(r.error for r in records if r.error is not None)
+            detail = ", ".join(f"{k}={v}" for k, v in sorted(breakdown.items())) or "none"
+            print(
+                f"{arm}: {len(records)} records, errors: {detail}, spend since start "
+                f"{(meta['spend_after'] or 0) - baseline:.4f} USD",
+                file=sys.stderr if args.dry_run else sys.stdout,
+                flush=True,
+            )
+            if meta["stopped_by_budget"]:
+                print(f"{arm}: stopped ({meta['stop_reason']}); remaining arms skipped", flush=True)
+                status = 1
+                break
+        return status
+
+    try:
+        return asyncio.run(run_all())
+    except drive_openrouter.KeyReadError as exc:
+        print(f"cannot read the key's usage ({exc}); not starting", file=sys.stderr)
+        return 1
+
+
+def _add_run_openrouter(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--arms", default=",".join(drive_openrouter.ARMS))
+    p.add_argument("--sessions", type=int, help="use only the first N sessions")
+    p.add_argument(
+        "--stop-usd", type=float, default=drive_openrouter.DEFAULT_STOP_USD, help="spend cap, <= 50"
+    )
+    p.add_argument("--dry-run", action="store_true", help="one session, RR-P; print the estimate")
+    p.add_argument("--base-url", default=drive_openrouter.DEFAULT_BASE_URL)
+    p.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S, help="seconds per request")
+    p.add_argument("--workload", help="workload.jsonl (default: results/<config>/workload.jsonl)")
+
+
 # --- registry ---------------------------------------------------------------------------------
 
 COMMANDS: dict[str, tuple[Callable, Callable | None, str]] = {}
@@ -465,6 +558,7 @@ def register(name: str, run: Callable, configure: Callable | None = None, help: 
 register("build-workload", cmd_build_workload, _add_build_workload, "select and write sessions")
 register("sim", cmd_sim, _add_sim, "run the simulator sweep")
 register("run-vllm", cmd_run_vllm, _add_run_vllm, "part 2: replay against vLLM replicas")
+register("run-openrouter", cmd_run_openrouter, _add_run_openrouter, "part 3: OpenRouter arms")
 register("report", cmd_report, _add_report, "summaries and bar verdict")
 
 

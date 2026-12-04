@@ -47,6 +47,8 @@ class Outcome:
     prompt_tokens: int | None = None  # None: keep the tokenizer's count
     error: str | None = None
     cost_usd: float | None = None
+    replica: int | None = None  # set: the record's replica (else the chosen one)
+    provider: str | None = None  # the response's top-level `provider` (OpenRouter)
 
 
 Send = Callable[[dict, int], Awaitable[Outcome]]
@@ -63,12 +65,15 @@ async def drive_sessions(
     max_prompt_tokens: int,
     part: str = PART,
     clock: Callable[[], float] = time.monotonic,
+    gate: Callable[[Session, int], Awaitable[bool]] | None = None,
 ) -> list[Record]:
     """Run every session concurrently on the wall clock; records come back in send order.
 
     Never raises for a per-request failure: `send` errors, a policy that raises and a
     tokenizer that raises all become records with `error` set, and the session goes on
     with its next turn after the gap. Turns over `max_prompt_tokens` are never sent.
+    `gate(session, turn)`, if given, is awaited before each turn; False ends that session
+    (no record, nothing sent): the budget stop of the OpenRouter driver.
     """
     t0 = clock()
     in_flight = [0] * n_replicas
@@ -126,7 +131,7 @@ async def drive_sessions(
             policy=policy.name,
             session=sess.id,
             turn=k,
-            replica=d.replica,
+            replica=d.replica if out.replica is None else out.replica,
             prompt_tokens=out.prompt_tokens if out.prompt_tokens is not None else tokens,
             cached_tokens=None if failed else out.cached_tokens,
             ttft_s=None if failed else out.ttft_s,
@@ -141,6 +146,8 @@ async def drive_sessions(
         if wait > 0:
             await asyncio.sleep(wait)
         for k in range(len(sess.turns)):
+            if gate is not None and not await gate(sess, k):
+                return
             await one_turn(sess, k)
             if k + 1 < len(sess.turns):
                 await asyncio.sleep(gaps[pos][k])
@@ -182,6 +189,7 @@ async def _stream_request(
     t_send = clock()
     t_first = None
     usage = None
+    provider = None
     async with client.stream("POST", url, json=payload) as resp:
         if resp.status_code != 200:
             await resp.aread()
@@ -202,11 +210,16 @@ async def _stream_request(
                 return Outcome(error="stream_error")
             if chunk.get("usage"):
                 usage = chunk["usage"]
+            if isinstance(chunk.get("provider"), str):
+                provider = chunk["provider"]
             if t_first is None and _has_token(chunk):
                 t_first = clock()
-    cached = prompt = None
+    cached = prompt = cost = None
     if isinstance(usage, dict):
         prompt = usage.get("prompt_tokens")
+        raw = usage.get("cost")
+        if isinstance(raw, int | float) and not isinstance(raw, bool):
+            cost = float(raw)
         details = usage.get("prompt_tokens_details")
         if isinstance(details, dict):
             cached = details.get("cached_tokens")
@@ -215,6 +228,8 @@ async def _stream_request(
         cached_tokens=cached,
         prompt_tokens=prompt,
         error=None if t_first is not None else "no_output",
+        cost_usd=cost,
+        provider=provider,
     )
 
 
