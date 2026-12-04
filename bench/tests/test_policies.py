@@ -87,9 +87,27 @@ def test_kp_prefers_most_recent_and_longest(tok):
 def test_kp_unseen_falls_back_to_kc(tok):
     kp, kc = pol("KP", tok), pol("KC", tok)
     b = body("never seen")
-    assert (
-        kp.choose(Request(b, "s"), [0] * N).replica == kc.choose(Request(b, "s"), [0] * N).replica
-    )
+    d = kp.choose(Request(b, "s"), [0] * N)
+    assert d.replica == kc.choose(Request(b, "s"), [0] * N).replica
+    assert d.reason == "miss"
+
+
+def test_bytes_key_rejected():
+    with pytest.raises(TypeError):
+        make("KC", N, guard=GUARD, key=b"\x00" * 32)
+
+
+def test_tok_tokenizer_failure_is_labelled(caplog):
+    class Broken:
+        def prompt_tokens(self, body, add_generation_prompt=True):
+            raise RuntimeError("boom")
+
+    p = make("TOK", N, guard=GUARD, key=TEST_KEY, tokenizer=Broken())
+    with caplog.at_level("WARNING"):
+        ds = [p.choose(Request(body("x"), "s"), [3, 1, 2, 5]) for _ in range(3)]
+        p.served(Request(body("x"), "s"), 0)
+    assert [(d.replica, d.reason) for d in ds] == [(1, "no_tokens")] * 3
+    assert len([r for r in caplog.records if "tokenization failed" in r.message]) == 1
 
 
 def test_tok_longest_block_prefix(tok):
@@ -103,8 +121,10 @@ def test_tok_longest_block_prefix(tok):
 
 def test_tok_unseen_is_ll(tok):
     p = pol("TOK", tok)
-    d = p.choose(Request(body(words(0, 60)), "s"), [5, 3, 1, 2])
-    assert d.replica == 2
+    load = [5, 3, 1, 2]
+    d = p.choose(Request(body(words(0, 60)), "s"), load)
+    assert d.replica == pol("LL", tok).choose(Request(body("x"), "s"), load).replica == 2
+    assert d.reason == "miss"
 
 
 def test_tok_requires_tokenizer():

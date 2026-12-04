@@ -8,6 +8,7 @@ their preferred replica from.
 from __future__ import annotations
 
 import hashlib
+import logging
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -18,7 +19,8 @@ from kvsig import canonicalize, ids
 
 from kvbench.tokens import Tokenizer, block_hashes
 
-Reason = Literal["policy", "overload", "no_ids"]
+Reason = Literal["policy", "miss", "overload", "no_ids", "no_tokens"]
+log = logging.getLogger(__name__)
 Name = Literal["RR", "LL", "HDR", "KC", "KP", "TOK"]
 
 
@@ -61,12 +63,14 @@ def rendezvous(ident: str, n: int) -> int:
     return max(range(n), key=weight)
 
 
-def guarded(preferred: int, load: Sequence[int], guard: float) -> tuple[int, Reason]:
+def guarded(
+    preferred: int, load: Sequence[int], guard: float, reason: Reason = "policy"
+) -> tuple[int, Reason]:
     """The one overload rule every affinity policy goes through."""
     mean = sum(load) / len(load)
     if load[preferred] > guard * max(1, mean):
         return least_loaded(load), "overload"
-    return preferred, "policy"
+    return preferred, reason
 
 
 def _micros(t0: int) -> float:
@@ -117,8 +121,8 @@ class _Affinity(_Base):
         self.guard = guard
         self.key = key
 
-    def _prefer(self, req: Request, load: Sequence[int]) -> int | None:
-        """Preferred replica, or None when the policy has no signal for it."""
+    def _prefer(self, req: Request, load: Sequence[int]) -> tuple[int, Reason] | None:
+        """(preferred replica, reason if kept), or None when there are no ids."""
         raise NotImplementedError
 
     def choose(self, req: Request, load: Sequence[int]) -> Decision:
@@ -126,7 +130,7 @@ class _Affinity(_Base):
         preferred = self._prefer(req, load)
         if preferred is None:
             return Decision(least_loaded(load), "no_ids", _micros(t0))
-        replica, reason = guarded(preferred, load, self.guard)
+        replica, reason = guarded(preferred[0], load, self.guard, preferred[1])
         return Decision(replica, reason, _micros(t0))
 
 
@@ -135,17 +139,15 @@ class Header(_Affinity):
 
     name = "HDR"
 
-    def _prefer(self, req: Request, load: Sequence[int]) -> int | None:
-        return rendezvous(req.session, self.n)
+    def _prefer(self, req: Request, load: Sequence[int]) -> tuple[int, Reason] | None:
+        return rendezvous(req.session, self.n), "policy"
 
 
 class _KvsigPolicy(_Affinity):
     def _ids(self, req: Request):
-        try:
-            canon = canonicalize(req.body, "openai.chat")
-            return None if canon is None else ids(canon, self.key)
-        except Exception:  # noqa: BLE001 - a router never fails on a bad body
-            return None
+        # canonicalize fails open (None) for bodies without ids; real errors raise.
+        canon = canonicalize(req.body, "openai.chat")
+        return None if canon is None else ids(canon, self.key)
 
 
 class KvsigConv(_KvsigPolicy):
@@ -153,11 +155,11 @@ class KvsigConv(_KvsigPolicy):
 
     name = "KC"
 
-    def _prefer(self, req: Request, load: Sequence[int]) -> int | None:
+    def _prefer(self, req: Request, load: Sequence[int]) -> tuple[int, Reason] | None:
         got = self._ids(req)
         if got is None or got.conv is None:
             return None
-        return rendezvous(got.conv, self.n)
+        return rendezvous(got.conv, self.n), "policy"
 
 
 class KvsigPrefix(_KvsigPolicy):
@@ -169,14 +171,14 @@ class KvsigPrefix(_KvsigPolicy):
         super().__init__(n, guard, key)
         self._owner: dict[str, int] = {}
 
-    def _prefer(self, req: Request, load: Sequence[int]) -> int | None:
+    def _prefer(self, req: Request, load: Sequence[int]) -> tuple[int, Reason] | None:
         got = self._ids(req)
         if got is None or got.conv is None:
             return None
         for node in reversed(got.nodes):
             if node in self._owner:
-                return self._owner[node]
-        return rendezvous(got.conv, self.n)
+                return self._owner[node], "policy"
+        return rendezvous(got.conv, self.n), "miss"
 
     def served(self, req: Request, replica: int) -> None:
         got = self._ids(req)
@@ -198,27 +200,32 @@ class TokenPrefix(_Affinity):
         super().__init__(n, guard, key)
         self.tokenizer = tokenizer
         self._owner: dict[bytes, int] = {}
+        self._warned: set[str] = set()
 
-    def _blocks(self, req: Request) -> list[bytes]:
+    def _blocks(self, req: Request) -> list[bytes] | None:
+        """Block hashes of the prompt; None (logged once per type) if tokenizing fails."""
         try:
             return block_hashes(self.tokenizer.prompt_tokens(req.body))
-        except Exception:  # noqa: BLE001 - a router never fails on a bad body
-            return []
+        except Exception as exc:  # noqa: BLE001 - one odd body must not abort a run
+            kind = type(exc).__name__
+            if kind not in self._warned:
+                self._warned.add(kind)
+                log.warning("TOK tokenization failed (%s); routing by LL: %s", kind, exc)
+            return None
 
     def choose(self, req: Request, load: Sequence[int]) -> Decision:
         t0 = time.perf_counter_ns()
-        preferred = None
-        for h in reversed(self._blocks(req)):
+        blocks = self._blocks(req)
+        if blocks is None:
+            return Decision(least_loaded(load), "no_tokens", _micros(t0))
+        for h in reversed(blocks):
             if h in self._owner:
-                preferred = self._owner[h]
-                break
-        if preferred is None:
-            return Decision(least_loaded(load), "policy", _micros(t0))
-        replica, reason = guarded(preferred, load, self.guard)
-        return Decision(replica, reason, _micros(t0))
+                replica, reason = guarded(self._owner[h], load, self.guard)
+                return Decision(replica, reason, _micros(t0))
+        return Decision(least_loaded(load), "miss", _micros(t0))
 
     def served(self, req: Request, replica: int) -> None:
-        for h in self._blocks(req):
+        for h in self._blocks(req) or []:
             self._owner[h] = replica
 
     def reset(self) -> None:
@@ -233,6 +240,8 @@ def make(
     key: kvsig.Key,
     tokenizer: Tokenizer | None = None,
 ) -> Policy:
+    if not isinstance(key, kvsig.Key):
+        raise TypeError(f"key must be a kvsig.Key, got {type(key).__name__}")
     if name == "RR":
         return RoundRobin(n_replicas)
     if name == "LL":
