@@ -6,6 +6,9 @@
 [![Spec licence: CC BY 4.0](https://img.shields.io/badge/spec-CC%20BY%204.0-lightgrey.svg)](LICENSE-SPEC)
 [![Status: draft 0.1](https://img.shields.io/badge/status-draft%200.1-orange.svg)](SPEC.md#versioning-and-compatibility)
 [![PyPI](https://img.shields.io/pypi/v/kvsig.svg)](https://pypi.org/project/kvsig/)
+[![npm](https://img.shields.io/npm/v/@kvsig/core.svg)](https://www.npmjs.com/package/@kvsig/core)
+
+Website: **[kvsig.org](https://kvsig.org)** · Internet-Draft: [`draft-petrov-kvsig-00`](https://kvsig.org/spec/kvsig.html)
 
 ```mermaid
 flowchart LR
@@ -15,10 +18,10 @@ flowchart LR
   D --> E["ids: head · message · prefix · conversation"]
 ```
 
-**[Read the draft specification](SPEC.md).** The reference library is on PyPI:
+**[Read the specification](SPEC.md)** (also [rendered as an Internet-Draft](https://kvsig.org/spec/kvsig.html)). The reference library is on PyPI:
 
 ```bash
-pip install kvsig
+pip install 'kvsig[native]'   # with the Rust accelerator; plain `kvsig` gives the same ids
 ```
 
 ```python
@@ -64,11 +67,23 @@ kvsig defines that:
 - **test vectors**, so every implementation can prove it produces the same
   bytes and ids.
 
+## Where it runs
+
+On the serving side: in the gateway, router or logging pipeline that needs to
+know which requests belong together. Nothing changes in the client, and nothing
+changes in the inference engine. A router derives the conversation id from the
+request body and keeps every turn on the replica that already holds its prompt
+cache; the engine there finds the cached blocks by hashing tokens, as it always
+does. One component is enough to start, and every further component that holds
+the same deployment key computes the same ids. See
+[how it works](https://kvsig.org/#where) for a diagram.
+
 ## What it is, and what it is not
 
 - It is message-level identity. It is **not** token-block hashing for KV
   caches; that stays with the engines (vLLM, llm-d, Dynamo). kvsig tells you
-  *which conversation*; block hashes tell you *which blocks*.
+  *which conversation*; block hashes tell you *which blocks*. A kvsig id is
+  never a key for fetching cached blocks: a loose match is not the same tokens.
 - Ids are keyed per deployment. Without the key they reveal nothing and cannot
   be correlated across deployments. A holder of the key can confirm a guessed
   message, so treat the key and its ids as content-adjacent. The spec's
@@ -79,7 +94,9 @@ kvsig defines that:
 
 ## Status
 
-Draft 0.1, reference library 0.1.0. What 0.1 promises:
+Draft 0.1. Released: `kvsig` 0.2.0 and `kvsig-native` 0.1.0 on PyPI,
+`@kvsig/core` 0.1.0 on npm; all three pass the 232 vectors at Level 3. What
+draft 0.1 promises:
 
 - **Ids are stable.** Under the spec label `kvsig/1` and the default loose
   profile `loose/1`, the canonical bytes and ids pinned by the
@@ -88,8 +105,10 @@ Draft 0.1, reference library 0.1.0. What 0.1 promises:
 - **`loose/2` is experimental.** It ships as `LOOSE_V2`, has no vectors yet, and
   may change until [decision 0005](docs/decisions/0005-developer-role-in-the-loose-form.md)
   is accepted.
-- **The text is incomplete.** Until each section of [SPEC.md](SPEC.md) is
-  written, the [decisions](docs/decisions/) and the vectors are the rules.
+- **The text is complete, with open issues marked.** [SPEC.md](SPEC.md) is
+  the full normative text, checked against all 255 vectors by an independent
+  re-derivation. Where the text and the vectors disagree, the vectors win.
+  Questions the text leaves open are marked "Open issue".
 
 The full policy: [Versioning and compatibility](SPEC.md#versioning-and-compatibility).
 Version 1.0 freezes the text of spec v1 after a period of real traffic and an
@@ -104,12 +123,14 @@ vendor-neutral home.
 
 | Path | Contents |
 |---|---|
-| [`SPEC.md`](SPEC.md) | The normative specification (draft) |
+| [`SPEC.md`](SPEC.md) | The normative specification (draft 0.1, full text) |
 | [`vectors/`](vectors/) | Test vectors, one directory per spec version |
 | [`python/`](python/) | Reference implementation (pure Python), released on PyPI as `kvsig` |
-| [`js/`](js/) | Independent TypeScript implementation, for npm as `@kvsig/core` |
-| [`rust/`](rust/) | Rust core with PyO3 bindings: `kvsig-native`, a drop-in accelerator for the Python package (not released yet) |
+| [`js/`](js/) | Independent TypeScript implementation, released on npm as `@kvsig/core` |
+| [`rust/`](rust/) | Rust core with PyO3 bindings, released on PyPI as `kvsig-native`: a drop-in accelerator for the Python package (`kvsig[native]`) |
 | [`conformance/`](conformance/) | Runner that checks any implementation against the vectors |
+| [`ietf/`](ietf/) | Builds the Internet-Draft from `SPEC.md` (kramdown-rfc, xml2rfc, idnits in CI) |
+| [`site/`](site/) | kvsig.org, plain HTML, deployed by GitHub Pages |
 | [`docs/reading-the-ids.md`](docs/reading-the-ids.md) | What each id identifies, and how to tell what changed between two requests |
 | [`docs/decisions/`](docs/decisions/) | Recorded design decisions |
 | [`CHANGELOG.md`](CHANGELOG.md), [`RELEASING.md`](RELEASING.md) | Release history, and how a release is published |
