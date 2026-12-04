@@ -24,6 +24,7 @@ class FakeOpenAI:
         delay: float = 0.0,  # sleep before answering (timeouts)
         first_chunk_delay: float = 0.0,  # sleep before the first content chunk
         reasoning_only: bool = False,  # emit reasoning deltas instead of content
+        reasoning_then_content: float = 0.0,  # reasoning chunk, this pause, then content
         reset_status: int = 200,
     ):
         self.reply = reply
@@ -35,6 +36,7 @@ class FakeOpenAI:
         self.delay = delay
         self.first_chunk_delay = first_chunk_delay
         self.reasoning_only = reasoning_only
+        self.reasoning_then_content = reasoning_then_content
         self.reset_status = reset_status
         self.reset_calls = 0
         self.requests: list[dict] = []
@@ -80,6 +82,9 @@ class FakeOpenAI:
         await send(chunk({"role": "assistant", "content": ""}))  # role chunk: not a token
         if self.first_chunk_delay:
             await asyncio.sleep(self.first_chunk_delay)
+        if self.reasoning_then_content:
+            await send(chunk({"reasoning_content": "think"}))
+            await asyncio.sleep(self.reasoning_then_content)
         key = "reasoning_content" if self.reasoning_only else "content"
         for piece in self.reply:
             await send(chunk({key: piece}))

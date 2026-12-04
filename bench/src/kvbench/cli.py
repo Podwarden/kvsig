@@ -9,6 +9,7 @@ import multiprocessing
 import os
 import sys
 import tempfile
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict
 from pathlib import Path
@@ -435,8 +436,9 @@ def cmd_run_vllm(args: argparse.Namespace) -> int:
             status = 1
             continue
         _write_jsonl(out / f"{name}.jsonl", ({**asdict(r), "setting": setting} for r in records))
-        errors = sum(r.error is not None for r in records)
-        print(f"{name}: {len(records)} records, {errors} errors", flush=True)
+        breakdown = Counter(r.error for r in records if r.error is not None)
+        detail = ", ".join(f"{k}={v}" for k, v in sorted(breakdown.items())) or "none"
+        print(f"{name}: {len(records)} records, errors: {detail}", flush=True)
     return status
 
 

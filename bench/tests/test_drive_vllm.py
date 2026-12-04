@@ -98,9 +98,15 @@ def test_request_body():
     assert body["messages"]
 
 
-def test_ttft_falls_back_to_reasoning_delta():
-    srv = FakeOpenAI(reasoning_only=True)
+def test_ttft_is_first_generated_token_of_any_kind():
+    """Reasoning arrives first, content 0.4 s later: TTFT is the reasoning chunk (R16)."""
+    srv = FakeOpenAI(reasoning_then_content=0.4, first_chunk_delay=0.1)
     (r,) = run([srv], rr(1), [(0.0, session("a", 1))])
+    assert r.error is None and 0.1 <= r.ttft_s < 0.35  # not the ~0.5 s content time
+
+
+def test_reasoning_only_stream_has_ttft():
+    (r,) = run([FakeOpenAI(reasoning_only=True)], rr(1), [(0.0, session("a", 1))])
     assert r.error is None and r.ttft_s is not None
 
 
@@ -194,7 +200,7 @@ def test_policy_reset_called():
     assert "stale" not in pol._owner
 
 
-def test_cli_run_vllm_writes_jsonl(tmp_path, monkeypatch):
+def test_cli_run_vllm_writes_jsonl(tmp_path, monkeypatch, capsys):
     cfg = {**json.loads(open(cli.DEFAULT_CONFIG).read())}
     cfg.update(CFG)
     cfg["rate_per_s"] = {"low": 50.0, "high": 50.0}
@@ -249,5 +255,32 @@ def test_cli_run_vllm_writes_jsonl(tmp_path, monkeypatch):
     assert rows[0]["setting"]["replicas"] == 2
     assert rows[0]["setting"]["route_timing"] == "measured"
     assert "127.0.0.1" not in json.dumps(rows)
+    assert "errors: none" in capsys.readouterr().out
     assert servers[0].requests[0]["max_tokens"] == 4
     assert servers[0].reset_calls == 2  # once per policy run
+
+
+def test_cli_error_breakdown(tmp_path, monkeypatch, capsys):
+    cfg = json.loads(open(cli.DEFAULT_CONFIG).read())
+    cfg.update(CFG)
+    cfg["rate_per_s"] = {"low": 50.0, "high": 50.0}
+    cfg_path = tmp_path / "t.json"
+    cfg_path.write_text(json.dumps(cfg))
+    from kvbench.workload import write_workload
+
+    work = tmp_path / "res" / "t"
+    work.mkdir(parents=True)
+    write_workload(work / "workload.jsonl", [session("a", 2)])
+    monkeypatch.setattr(cli, "Tokenizer", lambda *a: WordTok())
+    srv = FakeOpenAI(status=429)
+
+    async def go():
+        async with srv:
+            return await asyncio.to_thread(
+                cli.main,
+                ["run-vllm", "--config", str(cfg_path), "--results-dir", str(tmp_path / "res"),
+                 "--endpoints", srv.url, "--served-model", "m", "--policies", "RR"],
+            )  # fmt: skip
+
+    assert asyncio.run(go()) == 0
+    assert "RR: 2 records, errors: 429=2" in capsys.readouterr().out

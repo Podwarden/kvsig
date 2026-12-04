@@ -8,11 +8,10 @@ requests in flight per endpoint (sent, response not finished).
 `drive_sessions` is the reusable scheduler: it knows nothing about HTTP and takes a
 `send(body, replica) -> Outcome` coroutine, so the OpenRouter driver can reuse it.
 
-TTFT choice: the time from send to the first streamed chunk whose delta carries
-non-empty `content`. If the stream never carries content but does carry a non-empty
-reasoning/tool-call delta, the first such chunk is used instead (a model that emits only
-those still has a first token). The role-only first chunk vLLM emits never counts.
-A 200 stream with neither is recorded with `error="no_output"`.
+TTFT definition (ruling R16): the time from send to the first streamed chunk carrying
+ANY generated token: non-empty `content`, `reasoning_content`, `reasoning` or
+`tool_calls`. The role-only first chunk vLLM emits never counts. A 200 stream with no
+such chunk is recorded with `error="no_output"`.
 """
 
 from __future__ import annotations
@@ -168,22 +167,20 @@ async def reset_caches(client: httpx.AsyncClient, endpoints: list[str]) -> None:
             )
 
 
-def _first_token_kind(chunk: dict) -> str | None:
-    """'content' or 'other' if this chunk carries a first-token candidate, else None."""
+def _has_token(chunk: dict) -> bool:
+    """True if this chunk carries any generated token."""
     for choice in chunk.get("choices") or []:
         delta = choice.get("delta") or {}
-        if delta.get("content"):
-            return "content"
-        if any(delta.get(k) for k in ("reasoning_content", "reasoning", "tool_calls")):
-            return "other"
-    return None
+        if any(delta.get(k) for k in ("content", "reasoning_content", "reasoning", "tool_calls")):
+            return True
+    return False
 
 
 async def _stream_request(
     client: httpx.AsyncClient, url: str, payload: dict, clock: Callable[[], float]
 ) -> Outcome:
     t_send = clock()
-    t_content = t_other = None
+    t_first = None
     usage = None
     async with client.stream("POST", url, json=payload) as resp:
         if resp.status_code != 200:
@@ -205,12 +202,8 @@ async def _stream_request(
                 return Outcome(error="stream_error")
             if chunk.get("usage"):
                 usage = chunk["usage"]
-            kind = _first_token_kind(chunk)
-            if kind == "content" and t_content is None:
-                t_content = clock()
-            elif kind == "other" and t_other is None:
-                t_other = clock()
-    t_first = t_content if t_content is not None else t_other
+            if t_first is None and _has_token(chunk):
+                t_first = clock()
     cached = prompt = None
     if isinstance(usage, dict):
         prompt = usage.get("prompt_tokens")
@@ -248,6 +241,7 @@ async def run_vllm(
     if client is None:
         client = httpx.AsyncClient(
             # the whole-request limit is the asyncio timeout below, not a per-read one
+            trust_env=False,  # env proxies must not reroute benchmark traffic
             timeout=httpx.Timeout(None, connect=30.0),
             limits=httpx.Limits(max_connections=None, max_keepalive_connections=64),
         )
