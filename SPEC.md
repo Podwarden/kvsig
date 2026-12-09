@@ -1110,6 +1110,17 @@ A key MUST NOT be derived from a password or from any value that an outside
 party can guess, and MUST NOT be shared across deployments that are meant to
 be unlinkable (Section 10).
 
+A deployment MAY derive the keys of separate trust domains (tenants, regions,
+pools) from one secret master key with HKDF-SHA-256 ([RFC5869]), with the
+master key as input keying material and a distinct `info` string per trust
+domain. Each derived key is then a deployment key in the sense of this
+section, and the ids do not show how it was made. This contains a key
+compromise only for components that hold a derived key and not the master
+key. A component that serves every trust domain and holds the master key is
+the same single point of compromise as one shared key. Unlike a scope
+(Section 8.5), a derived key also protects one trust domain's ids against
+confirmation of guesses by a holder of another domain's key.
+
 ### 8.2 Epochs
 
 A key has an epoch, an integer from 0 to 255, which is the first byte of
@@ -1248,6 +1259,14 @@ data. Operators SHOULD treat ids as personal data wherever the conversations
 are, and give them the retention and access rules of the logs that they
 describe.
 
+**Who can learn what.** The table summarises this section and Section 11.
+
+| Party | Can learn | Cannot learn | Limited by |
+|---|---|---|---|
+| Holds ids, not the key | Which requests, prefixes, messages and tools are equal; the number of messages, tools and head parts | Any content, or whether an id belongs to a guessed text | Retention of logged ids; not exporting ids (below) |
+| Holds the key | Also: whether any id made under the key matches a guessed text (confirmation and dictionary attacks), including ids logged before it got the key. Knowing a tenant's scope lets it aim these tests at that tenant | Content that it cannot guess | Rotation, retention of ids, few key holders, a derived key per trust domain (Sections 8.1, 8.4, 11.1, 11.2) |
+| Can send requests to a cache shared with others | Whether another tenant sent the same prefix, from cache timing | Ids or content directly | A scope per tenant (Section 11.7) |
+
 **Linkability across requests.** Every request that shares a head and an
 opening message shares `conv`. Every request in a conversation shares its
 prefix node ids. A holder of the ids can therefore follow a conversation, a
@@ -1324,6 +1343,13 @@ parties that can do this. A deployment SHOULD give the key only to components
 that derive or look up ids. A scope does not help against a key holder: it is
 not secret. It only separates the ids of tenants from each other.
 
+Unkeyed hashes are weaker. Prefix-cache block hashes that are made
+reproducible across processes are plain hashes of token ids, with no secret.
+The KV events of NVIDIA Dynamo carry such hashes, made with a fixed seed, and
+its deployment guide warns that they allow prefix-equality and dictionary
+attacks [DYNAMO-SEC]. Anyone who sees such a hash and has the tokenizer can
+test a guess. A kvsig id can be tested only by a holder of the key.
+
 ### 11.3 Collision and truncation
 
 An id holds the first 16 bytes (128 bits) of the 32-byte HMAC-SHA-256 output,
@@ -1390,6 +1416,25 @@ content that gives a given id: sending the same prefix gives the same prefix
 node ids by design. Prefix reuse across tenants allows timing side channels on
 the cache. Ids do not remove them. A deployment SHOULD use a scope per tenant
 where tenants must not learn from cache timing about each other.
+
+**Loose ids are not keys for state.** Loose ids are equal for requests whose
+content differs (Section 6): two requests that differ only in a reminder
+block, a date line, whitespace, reasoning or member order get the same loose
+ids. Loose ids MUST NOT be used as keys for any state whose reuse changes what
+a model receives or what a client gets back: KV state, a response cache, a
+semantic cache, or stored tool results. Exact ids MAY be used as such keys
+within the limits of this section and Section 11.3. Using loose ids, and
+`conv` in particular, to choose a replica is safe: the engine on that replica
+matches the prompt token by token, so a wrong choice costs a cache miss and
+never changes the output.
+
+**Ids do not name the model.** The model name and the sampling parameters are
+not part of the canonical form (Section 2), so the same request sent to two
+models gets the same ids. KV state, and any affinity table that maps ids to
+the replicas that hold it, belong to one model, one model revision and one KV
+cache format. A component that keeps such state MUST keep it per model and
+per pool of interchangeable replicas, or MUST separate the pools by scope
+(Section 8.5).
 
 ### 11.8 Ids are not conversation ids
 
@@ -1587,8 +1632,12 @@ Section 15.
 Prefix caching in inference engines hashes token blocks. The vLLM prefix cache
 [VLLM-PREFIX] chains block hashes and offers a CBOR-based hash for reproducibility across
 languages, and the llm-d KV-cache indexer [LLM-D-KV] re-derives engine block keys outside
-the engine. kvsig works one level up, on messages before tokenisation, and
-uses CBOR for the same reason. The chained node ids are a Merkle chain in the
+the engine. Engines publish block hashes as KV events, which the llm-d
+indexer and the NVIDIA Dynamo router [DYNAMO-SEC] consume to learn which
+replica holds which prefix. These are indexes of where KV state lives, keyed
+on tokens; kvsig does not define one. kvsig works one level up, on messages before
+tokenisation, with keyed ids (Section 11.2), and uses CBOR for the same
+reason as vLLM. The chained node ids are a Merkle chain in the
 way of a content-addressed log. IPLD uses deterministic CBOR for content ids [IPLD-DAG-CBOR].
 Matrix [MATRIX-CANON] and the W3C Data Integrity work canonicalise JSON before hashing or
 signing. DSSE [DSSE] avoids canonicalisation by length-prefixed framing. The JSON
@@ -1639,6 +1688,8 @@ Section 17.
 
 - [RFC4086] Eastlake 3rd, D., Schiller, J., and S. Crocker, "Randomness
   Requirements for Security", BCP 106, RFC 4086, June 2005.
+- [RFC5869] Krawczyk, H. and P. Eronen, "HMAC-based Extract-and-Expand Key
+  Derivation Function (HKDF)", RFC 5869, May 2010.
 - [RFC8610] Birkholz, H., Vigano, C., and C. Bormann, "Concise Data Definition
   Language (CDDL): A Notational Convention to Express Concise Binary Object
   Representation (CBOR) and JSON Data Structures", RFC 8610, June 2019.
@@ -1654,6 +1705,8 @@ Section 17.
   <https://docs.vllm.ai/en/latest/design/prefix_caching.html>.
 - [LLM-D-KV] llm-d project, "KV-cache indexer architecture",
   <https://github.com/llm-d/llm-d-kv-cache/blob/main/docs/architecture.md>.
+- [DYNAMO-SEC] NVIDIA Dynamo project, "Secure deployment guidelines",
+  <https://github.com/ai-dynamo/dynamo/blob/main/docs/fern/pages/developer-guide/security/secure-deployment-guidelines.md>.
 - [IPLD-DAG-CBOR] IPLD, "DAG-CBOR",
   <https://ipld.io/docs/codecs/known/dag-cbor/>.
 - [MATRIX-CANON] The Matrix.org Foundation, "Canonical JSON",

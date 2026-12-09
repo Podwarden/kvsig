@@ -5,6 +5,20 @@ The library follows SemVer; spec versions are labelled `kvsig/N`.
 
 ## Unreleased
 
+### Specification text (no id or canonical byte changes)
+
+- Section 11.7: loose ids MUST NOT key state whose reuse changes the output
+  (KV state, response or semantic caches, stored tool results); using them to
+  choose a replica is safe. State keyed on ids MUST be kept per model and
+  replica pool, because ids do not name the model.
+- Section 10: a table of who can learn what (holders of ids, holders of the
+  key, senders to a shared cache).
+- Section 8.1: a deployment MAY derive per-trust-domain keys from a master key
+  with HKDF-SHA-256 (RFC 5869), and what that does and does not contain.
+- Sections 11.2 and 15: contrast with unkeyed block hashes in KV events
+  (NVIDIA Dynamo's deployment guide); KV-event indexes are prior art that
+  kvsig does not replace.
+
 ## 0.2.0 (2026-12-03)
 
 `kvsig` 0.2.0 and the first release of `kvsig-native`, 0.1.0. `kvsig[native]`
