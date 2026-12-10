@@ -5,6 +5,12 @@ The library follows SemVer; spec versions are labelled `kvsig/N`.
 
 ## Unreleased
 
+- `tools/replay`: kvsig-replay, which compares kvsig's reusable prefix with the cached tokens a
+  provider reported, call by call, from recorded requests. Missing values are UNKNOWN, never 0.
+  Not part of the specification and not in the packages.
+- `data/lmwarden-demo-2026-11-22`: 1,216 calls of a synthetic agent run with kvsig ids (renumbered)
+  next to a vLLM engine's cached tokens.
+
 ## 0.2.0 (2026-12-03)
 
 `kvsig` 0.2.0 and the first release of `kvsig-native`, 0.1.0. `kvsig[native]`

@@ -1,0 +1,35 @@
+name: tools
+
+on:
+  push:
+    branches: [main]
+    paths: ["tools/**", "python/**", ".github/workflows/tools.yml"]
+  pull_request:
+    paths: ["tools/**", "python/**", ".github/workflows/tools.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    name: kvsig-replay (Python ${{ matrix.python }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install kvsig from this checkout and pytest
+        run: |
+          uv venv --python ${{ matrix.python }} .venv
+          uv pip install --python .venv ./python pytest
+      - name: Tests
+        working-directory: tools/replay
+        run: ../../.venv/bin/python -m pytest -q
+      - name: The example runs
+        working-directory: tools/replay
+        run: ../../.venv/bin/python kvsig_replay.py examples/agent.jsonl --out /tmp/r.jsonl --summary /tmp/s.md
