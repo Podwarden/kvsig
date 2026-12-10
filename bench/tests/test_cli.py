@@ -252,3 +252,22 @@ def test_select_counts_conv_collisions(tok):
     assert counts["conv_collisions"] == 2
     _, counts = cli.select_sessions([row(1, words=60), row(3, words=60, base=500)], tok, cfg)
     assert counts["conv_collisions"] == 0
+
+
+def test_working_set_counts_distinct_blocks(tok):
+    from kvbench.tokens import TurnTable
+
+    sessions, _ = cli.select_sessions(
+        [row(i, words=60, base=100 * i) for i in range(2)],
+        tok,
+        {**CFG, "selection": {**CFG["selection"], "keep": 2}},
+    )
+    table = TurnTable.build(sessions, tok)
+    distinct = set()
+    for s in sessions:
+        for k in range(len(s.turns)):
+            distinct.update(table.get(s.id, k)[1].tolist())
+    assert cli.working_set_tokens(table) == len(distinct) * table.block
+    # later turns extend earlier ones, so the working set is far below the sum of prompts
+    total = sum(table.get(s.id, k)[0] for s in sessions for k in range(len(s.turns)))
+    assert cli.working_set_tokens(table) < total

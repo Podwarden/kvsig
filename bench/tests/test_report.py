@@ -194,7 +194,7 @@ def test_part2_at_another_replica_count_is_not_comparable(tmp_path):
         _rewrite(f, lambda r: {**r, "setting": {**r["setting"], "replicas": 2}})
     cli.main(["report", *base])
     md = out.read_text()
-    assert "replicas is 2, the config says 4" in md and "met: **no**" in md
+    assert "replicas is 2, expected 4" in md and "met: **no**" in md
 
 
 def test_rehearsal_results_are_never_read(tmp_path):
@@ -246,3 +246,70 @@ def test_fit_detail_and_conv_collisions_rendered(tmp_path):
     assert "R² 0.9100; records used: RR run at the lowest load seen (0), 40 records" in md
     assert "60 calibration records, 2 of them with the requested output length" in md
     assert "same kvsig `conv` as another kept session's: 2" in md
+
+
+def _stamp(res, sha):
+    """Record `sha` as the workload hash of every result file under `res`."""
+    for f in res.rglob("*.jsonl"):
+        _rewrite(f, lambda r: {**r, "setting": {**r["setting"], "workload_sha256": sha}})
+
+
+def test_workload_hash_checked_and_shown(tmp_path):
+    base, out = setup(tmp_path)
+    res = tmp_path / "res" / "v1"
+    (res / "workload_summary.json").write_text(
+        json.dumps({"kept": 9, "workload_sha256": "ab" * 32, "working_set_tokens": 360000})
+    )
+    _stamp(res, "ab" * 32)
+    cli.main(["report", *base])
+    md = out.read_text()
+    assert f"`{'ab' * 32}`. Every result file records this hash." in md
+    assert "workload_sha256" not in md.split("Workload build counts:")[1].split("\n")[0]
+    # the committed cell's cache is "medium" (120000 tokens), 4 replicas
+    assert "3.00x one replica's cache, 0.75x the 4 replicas' caches together" in md
+    report = json.loads((res / "report.json").read_text())
+    assert report["bar"]["part2"]["status"] != "not comparable"
+
+
+def test_results_on_another_workload_are_not_comparable(tmp_path):
+    base, out = setup(tmp_path)
+    res = tmp_path / "res" / "v1"
+    (res / "workload_summary.json").write_text(json.dumps({"workload_sha256": "ab" * 32}))
+    _stamp(res, "ab" * 32)
+    _rewrite(
+        res / "part2" / "KC.jsonl",
+        lambda r: {**r, "setting": {**r["setting"], "workload_sha256": "cd" * 32}},
+    )
+    _rewrite(
+        res / "part1" / f"{CELL}.jsonl",
+        lambda r: {**r, "setting": {**r["setting"], "workload_sha256": None}},
+    )
+    cli.main(["report", *base])
+    bar = json.loads((res / "report.json").read_text())["bar"]
+    assert bar["part1"]["status"] == "not comparable"
+    assert bar["part2"]["status"] == "not comparable"
+    assert bar["part3"]["status"] != "not comparable"
+    md = out.read_text()
+    assert "another or an unrecorded workload: `part1/" in md and "`part2`" in md
+
+
+def test_part2_working_set_uses_the_recorded_kv_size(tmp_path):
+    base, out = setup(tmp_path)
+    res = tmp_path / "res" / "v1"
+    (res / "workload_summary.json").write_text(json.dumps({"working_set_tokens": 200000}))
+    for f in (res / "part2").glob("*.jsonl"):
+        _rewrite(f, lambda r: {**r, "setting": {**r["setting"], "kv_cache_tokens": 100000}})
+    cli.main(["report", *base])
+    part2 = out.read_text().split("## Part 2")[1].split("## Part 3")[0]
+    assert "2.00x one replica's cache, 0.50x the 4 replicas' caches together" in part2
+
+
+def test_evicted_tokens_column(tmp_path):
+    base, out = setup(tmp_path)
+    res = tmp_path / "res" / "v1"
+    _rewrite(res / "part1" / f"{CELL}.jsonl", lambda r: {**r, "evicted_tokens": 32})
+    cli.main(["report", *base])
+    md = out.read_text()
+    assert "| evicted tokens |" in md
+    committed = md.split("## Part 1")[1].split("### Part 1")[0]
+    assert "| 128 |" in committed  # 4 KC records x 32

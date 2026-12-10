@@ -71,6 +71,44 @@ TTFT_NOTE_P3 = (
 )
 
 
+# workload_summary.json keys that are not build counts
+WORKLOAD_FACTS = ("workload_sha256", "working_set_tokens")
+
+
+def working_set_line(
+    working_set: int | None, cache_tokens: int | None, replicas: int | None
+) -> str:
+    """How the workload's distinct prompt blocks compare with one replica's cache and with all."""
+    if not working_set or not cache_tokens:
+        return f"Working set against cache: {NA} (cache size or working set not recorded)."
+    one = working_set / cache_tokens
+    text = (
+        f"Working set {working_set} tokens (distinct 16-token prompt blocks over every turn) "
+        f"against a cache of {cache_tokens} tokens per replica: {one:.2f}x one replica's cache"
+    )
+    if replicas:
+        text += f", {one / replicas:.2f}x the {replicas} replicas' caches together"
+    return text + "."
+
+
+def workload_check(built: str | None, used: dict[str, str | None]) -> str:
+    """One line: the built workload's hash, and which result files ran on another workload."""
+    if built is None:
+        return f"Workload SHA-256: {NA} (no workload_summary.json)."
+    other = sorted(name for name, h in used.items() if h != built)
+    line = f"Workload SHA-256 (`workload.jsonl` as built): `{built}`."
+    if not used:
+        return line
+    if other:
+        return (
+            line
+            + " Result files run on another or an unrecorded workload: "
+            + ", ".join(f"`{n}`" for n in other)
+            + "."
+        )
+    return line + " Every result file records this hash."
+
+
 def _pct(v) -> str:
     return NA if v is None else f"{v * 100:.1f}%"
 
@@ -105,7 +143,7 @@ def policy_table(
     header = [
         "policy", "requests", "cached share", "recomputed tokens", "TTFT p50 (s)",
         "TTFT p95 (s)", "imbalance", "routing p50 (us)", "no_ids", "no_tokens", "miss",
-        "overload", "error",
+        "overload", "error", "evicted tokens",
     ]  # fmt: skip
     rows = []
     for n in names:
@@ -116,6 +154,7 @@ def policy_table(
             "" if blank_ttft else _sec(s["ttft_p50"]),
             "" if blank_ttft else _sec(s["ttft_p95"]), _num(s["imbalance"], 2),
             _num(r, 1), s["no_ids"], s["no_tokens"], s["miss"], s["overload"], s["error"],
+            NA if s.get("evicted_tokens") is None else s["evicted_tokens"],
         ])  # fmt: skip
     return _table(header, rows)
 
@@ -311,12 +350,12 @@ def _provider_of(idx: int, providers: list[str]) -> str:
 def _bar_rows(verdict: dict, bar_cfg: dict) -> list[list]:
     p1, p2, p3 = verdict["part1"], verdict["part2"], verdict["part3"]
     rows = []
-    if p1["status"] == NOT_RUN:
+    if p1["status"] in (NOT_RUN, "not comparable"):
         rows.append(
             [
                 "Part 1 (simulation): best of KC/KP beats RR on cached share and TTFT p50",
-                NOT_RUN,
-                NOT_RUN,
+                p1.get("reason") or p1["status"],
+                p1["status"],
             ]
         )
     else:
@@ -454,7 +493,7 @@ def render_report(
         L += [
             "",
             "Workload build counts: "
-            + ", ".join(f"{k} {v}" for k, v in workload_counts.items())
+            + ", ".join(f"{k} {v}" for k, v in workload_counts.items() if k not in WORKLOAD_FACTS)
             + ".",
         ]
         if "conv_collisions" in workload_counts:
@@ -464,6 +503,15 @@ def render_report(
                 f"session's: {workload_counts['conv_collisions']} (KC routes such sessions as "
                 "one conversation).",
             ]
+    used: dict[str, str | None] = {}
+    for name, (_, st) in part1_cells.items():
+        used[f"part1/{name}"] = st.get("workload_sha256")
+    if part2:
+        used["part2"] = part2[1].get("workload_sha256")
+    for arm, (_, st, _) in (part3 or {}).items():
+        used[f"part3/{arm}"] = st.get("workload_sha256")
+    L += ["", workload_check((workload_counts or {}).get("workload_sha256"), used)]
+    working_set = (workload_counts or {}).get("working_set_tokens")
     L += [""]
 
     L += ["## Config", "", "The committed config, frozen before any run except `service`:", ""]
@@ -496,6 +544,13 @@ def render_report(
             f"{NA} where that pass was not run.",
             "",
             policy_table(summ, names, route=timing or {}),
+            "",
+            working_set_line(
+                working_set,
+                setting.get("cache_tokens", cfg["sim"]["cache_tokens"].get(committed["cache"])),
+                committed["replicas"],
+            )
+            + " Evicted tokens are counted by the simulator only.",
             "",
         ]
     L += ["### Part 1 (simulation): sweep", ""]
@@ -537,6 +592,8 @@ def render_report(
                 _ordered(summ, POLICY_ORDER),
                 route=None if setting.get("route_timing") == "measured" else {},
             ),
+            "",
+            working_set_line(working_set, setting.get("kv_cache_tokens"), setting.get("replicas")),
             "",
         ]
 

@@ -241,3 +241,13 @@ def test_workload_roundtrip_of_hand_built_sessions(tmp_path):
     p = tmp_path / "w.jsonl"
     write_workload(p, sessions)
     assert read_workload(p) == sessions
+
+
+def test_workload_sha256_is_of_the_file_bytes(tmp_path):
+    import hashlib
+
+    from kvbench.workload import workload_sha256
+
+    p = tmp_path / "w.jsonl"
+    p.write_bytes(b'{"id": "s"}\n')
+    assert workload_sha256(p) == hashlib.sha256(b'{"id": "s"}\n').hexdigest()

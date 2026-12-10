@@ -33,8 +33,10 @@ def _summarize_one(rs: list[Record], n_replicas: int | None, pairs: bool) -> dic
     both = [r for r in rs if r.cached_tokens is not None and r.predicted_tokens is not None]
     hi = sum(max(r.cached_tokens, r.predicted_tokens) for r in both)  # type: ignore[type-var]
     lo = sum(min(r.cached_tokens, r.predicted_tokens) for r in both)  # type: ignore[type-var]
+    evicted = [r.evicted_tokens for r in rs if r.evicted_tokens is not None]
     out = {
         "requests": len(rs),
+        "evicted_tokens": sum(evicted) if evicted else None,  # simulator only
         "cached_share": cached_sum / prompt_sum if prompt_sum else None,
         "recomputed_tokens": prompt_sum - cached_sum,
         "ttft_p50": _p(ttft, 50),
@@ -99,7 +101,7 @@ def settings_problem(
     for k, v in (expect or {}).items():
         for n in names:
             if settings[n].get(k) != v:
-                return f"{n}: {k} is {settings[n].get(k)!r}, the config says {v!r}"
+                return f"{n}: {k} is {settings[n].get(k)!r}, expected {v!r}"
     for k in keys:
         values = {n: settings[n].get(k) for n in names}
         if len({json.dumps(v, sort_keys=True) for v in values.values()}) > 1:
@@ -263,6 +265,7 @@ def bar(
     cost_drop: float = 0.20,
     part2_problem: str | None = None,
     part3_problem: str | None = None,
+    part1_problem: str | None = None,
 ) -> dict:
     """Verdict against the bar. Each argument maps policy name to a `summarize` entry.
 
@@ -270,15 +273,16 @@ def bar(
     Part 2 (live vLLM): one of KC/KP gains at least `share_points` of cached share over RR and
     has TTFT p50 at most (1 - `ttft_drop`) x RR's, on the pairs both served. Part 3 (OpenRouter,
     keys "RR-P" and "KC-P"): KC-P's summed cost index at most (1 - `cost_drop`) x RR-P's, on the
-    shared pairs. A missing part is "not run"; a part whose files were not run in one setting
-    (`part2_problem`, `part3_problem`: the reason) is "not comparable". Either fails the bar.
+    shared pairs. A missing part is "not run"; a part whose files were not run in one setting, or
+    not on the built workload (`part1_problem`, `part2_problem`, `part3_problem`: the reason), is
+    "not comparable". Either fails the bar.
     """
 
     def problem(reason: str) -> dict:
         return {"status": "not comparable", "passed": False, "reason": reason}
 
     out = {
-        "part1": _part1(part1),
+        "part1": problem(part1_problem) if part1_problem else _part1(part1),
         "part2": problem(part2_problem)
         if part2_problem
         else _part2(part2, share_points, ttft_drop),

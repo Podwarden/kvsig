@@ -33,6 +33,7 @@ from kvbench.workload import (
     read_workload,
     schedule,
     trajectory_to_session,
+    workload_sha256,
     write_workload,
 )
 
@@ -132,6 +133,19 @@ def conv_collisions(sessions: list[Session]) -> int:
     return sum(n for n in convs.values() if n > 1)
 
 
+def working_set_tokens(table: TurnTable) -> int:
+    """Distinct prompt blocks over every turn of every session, in tokens.
+
+    What the whole workload would occupy in one prefix cache that never evicts (generated
+    tokens aside). Compared with a replica's cache size it says how hard eviction must work:
+    at or below 1x a single replica could hold everything and routing barely matters.
+    """
+    distinct: set[int] = set()
+    for _, arr in table._entries.values():
+        distinct.update(arr.tolist())
+    return len(distinct) * table.block
+
+
 def cmd_build_workload(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
     d = cfg["dataset"]
@@ -142,8 +156,13 @@ def cmd_build_workload(args: argparse.Namespace) -> int:
     out = results_dir(args)
     out.mkdir(parents=True, exist_ok=True)
     write_workload(out / "workload.jsonl", kept)
-    (out / "workload_summary.json").write_text(json.dumps(counts, indent=2) + "\n")
-    print(json.dumps(counts))
+    summary = {
+        **counts,
+        "workload_sha256": workload_sha256(out / "workload.jsonl"),
+        "working_set_tokens": working_set_tokens(TurnTable.build(kept, tok)),
+    }
+    (out / "workload_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    print(json.dumps(summary))
     return 0
 
 
@@ -228,7 +247,12 @@ def _run_and_write(
     setting_extra: dict,
 ) -> str:
     records = run_cell(cell, sessions, cfg, service, tok, table)
-    setting = {**cell, "service": list(service), **setting_extra}
+    setting = {
+        **cell,
+        "cache_tokens": cfg["sim"]["cache_tokens"][cell["cache"]],
+        "service": list(service),
+        **setting_extra,
+    }
     _write_jsonl(
         out / f"{cell_name(cell)}.jsonl", ({**asdict(r), "setting": setting} for r in records)
     )
@@ -288,7 +312,11 @@ def cmd_sim(args: argparse.Namespace) -> int:
     sessions = _load_sessions(workload_path, args.limit)
     tok = Tokenizer(cfg["tokenizer"]["id"], cfg["tokenizer"]["revision"])
     base = results_dir(args, provisional=provisional)
-    service_info = {"provisional": provisional}
+    service_info = {
+        "provisional": provisional,
+        "workload_sha256": workload_sha256(workload_path),
+        "limit": args.limit,
+    }
 
     if args.timing_pass:
         # the committed cell only, no table: each policy tokenizes and hashes inside `choose`,
@@ -431,17 +459,22 @@ def _load_dir(d: Path) -> dict[str, tuple[list[Record], dict]]:
 # a part's files must agree on these (route fields such as route_timing may differ)
 PART2_SAME = (
     "replicas", "sessions", "served_model", "fixed_output_tokens", "cache", "rate", "output",
-    "guard", "timeout_s",
+    "guard", "timeout_s", "workload_sha256", "kv_cache_tokens",
 )  # fmt: skip
 PART3_SAME = (
     "providers", "model", "sessions", "rate", "prices", "stop_usd", "spend_before",
-    "spend_after", "stopped_by_budget", "stop_reason", "reported_cost_usd",
+    "spend_after", "stopped_by_budget", "stop_reason", "reported_cost_usd", "workload_sha256",
 )  # fmt: skip
 
 
 def cmd_report(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
     d = results_dir(args, provisional=args.provisional)
+    wl = results_dir(args) / "workload_summary.json"
+    workload_counts = json.loads(wl.read_text()) if wl.exists() else None
+    # results count only if they ran on the workload that was built (when its hash is known)
+    built = (workload_counts or {}).get("workload_sha256")
+    same_workload = {"workload_sha256": built} if built else {}
     # part 1: every sweep cell; only files that say their routing time was measured show it
     # (the sweep's route_us skips tokenization for TOK; files without the field are unknown)
     cells: dict[str, tuple[dict, dict]] = {}
@@ -473,7 +506,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         part2_problem = settings_problem(
             {n: st for n, (_, st) in files2.items()},
             PART2_SAME,
-            expect={"replicas": cfg["committed"]["replicas"]},
+            expect={"replicas": cfg["committed"]["replicas"], **same_workload},
         )
         part2 = (summarize(recs, setting2.get("replicas"), pairs=True), setting2)
         report["part2"] = part2[0]
@@ -486,10 +519,17 @@ def cmd_report(args: argparse.Namespace) -> int:
             n_providers = len(setting3.get("providers") or []) or None
             for arm, s in summarize(recs, n_providers).items():
                 part3[arm] = (s, setting3, [r for r in recs if r.policy == arm])
-        part3_problem = settings_problem({n: st for n, (_, st) in files3.items()}, PART3_SAME)
+        part3_problem = settings_problem(
+            {n: st for n, (_, st) in files3.items()}, PART3_SAME, expect=same_workload
+        )
         report["part3"] = {a: v[0] for a, v in part3.items()}
 
     committed = cells.get(committed_name)
+    part1_problem = (
+        settings_problem({committed_name: committed[1]}, (), expect=same_workload)
+        if committed
+        else None
+    )
     report["bar"] = bar(
         part2[0] if part2 else None,
         {a: v[0] for a, v in part3.items()} if part3 else None,
@@ -497,6 +537,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         **cfg["bar"],
         part2_problem=part2_problem,
         part3_problem=part3_problem,
+        part1_problem=part1_problem,
     )
     for name, (summary, _) in cells.items():
         print(f"== part1 {name}\n{format_table(summary)}\n")
@@ -511,7 +552,6 @@ def cmd_report(args: argparse.Namespace) -> int:
     if out is None and not args.provisional:
         out = Path(f"REPORT-{Path(args.config).stem}.md")
     if out is not None:
-        wl = d / "workload_summary.json"
         fit_path = results_dir(args) / "fit.json"
         out.write_text(
             render_report(
@@ -522,7 +562,7 @@ def cmd_report(args: argparse.Namespace) -> int:
                 part1_timing=timing,
                 part2=part2,
                 part3=part3,
-                workload_counts=json.loads(wl.read_text()) if wl.exists() else None,
+                workload_counts=workload_counts,
                 fit=json.loads(fit_path.read_text())
                 if fit_path.exists() and not args.provisional
                 else None,
@@ -569,7 +609,8 @@ def cmd_run_vllm(args: argparse.Namespace) -> int:
         )
         return 2
     work = results_dir(args)
-    sessions = read_workload(Path(args.workload) if args.workload else work / "workload.jsonl")
+    workload_path = Path(args.workload) if args.workload else work / "workload.jsonl"
+    sessions = read_workload(workload_path)
     if args.sessions is not None:
         sessions = sessions[: args.sessions]
     tok = Tokenizer(cfg["tokenizer"]["id"], cfg["tokenizer"]["revision"])
@@ -584,6 +625,9 @@ def cmd_run_vllm(args: argparse.Namespace) -> int:
         "sessions": len(sessions),
         "policy_order": names,  # policies run one after another in this order
         "warmup": True,
+        "workload_sha256": workload_sha256(workload_path),
+        # per replica, from the vLLM startup log ("GPU KV cache size: N tokens"); None if not given
+        "kv_cache_tokens": args.kv_cache_tokens,
     }
     out = work / subdir
     try:
@@ -627,6 +671,11 @@ def cmd_run_vllm(args: argparse.Namespace) -> int:
 def _add_run_vllm(p: argparse.ArgumentParser) -> None:
     p.add_argument("--endpoints", required=True, help="comma-separated vLLM base URLs")
     p.add_argument("--served-model", required=True, help="model name the servers serve")
+    p.add_argument(
+        "--kv-cache-tokens",
+        type=int,
+        help='KV cache size per replica in tokens, from vLLM\'s log ("GPU KV cache size")',
+    )
     p.add_argument("--policies", default=",".join(VLLM_POLICIES))
     p.add_argument("--sessions", type=int, help="use only the first N sessions (rehearsals)")
     p.add_argument("--fixed-output-tokens", type=int, help="override cfg fixed_output_tokens")
@@ -660,7 +709,8 @@ def cmd_run_openrouter(args: argparse.Namespace) -> int:
         print(f"--stop-usd must be in (0, {drive_openrouter.MAX_STOP_USD}]", file=sys.stderr)
         return 2
     work = results_dir(args)
-    sessions = read_workload(Path(args.workload) if args.workload else work / "workload.jsonl")
+    workload_path = Path(args.workload) if args.workload else work / "workload.jsonl"
+    sessions = read_workload(workload_path)
     planned = len(sessions) if args.sessions is None else min(args.sessions, len(sessions))
     sessions = sessions[:planned]
     committed = cfg["committed"]
@@ -698,6 +748,7 @@ def cmd_run_openrouter(args: argparse.Namespace) -> int:
                 **meta,
                 "sessions": len(sessions),
                 "rate": committed["rate"],
+                "workload_sha256": workload_sha256(workload_path),
                 # OR and OR-K have no routing of ours to time
                 "route_timing": "measured" if arm in ("RR-P", "KC-P") else "none",
             }

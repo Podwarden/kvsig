@@ -424,3 +424,27 @@ def test_tok_with_table_does_not_tokenize(tok):
 def test_tok_requires_tokenizer_or_table():
     with pytest.raises(ValueError):
         make("TOK", 1, guard=2.0, key=TEST_KEY)
+
+
+def test_cache_counts_evictions():
+    c = PrefixCache(2)
+    c.release(c.acquire(["a", "b"], 0.0))
+    assert c.evictions == 0
+    c.release(c.acquire(["c"], 0.0))
+    assert c.evictions == 1
+
+
+def test_records_carry_evicted_tokens(tok):
+    """The request that forces an eviction records the evicted tokens; others record 0."""
+    a, b, c = session("a", 0, 1), session("b", 500, 1), session("c", 1000, 1)
+    p = len(block_hashes(tok.prompt_tokens(a.turns[0].body)))
+    recs = simulate(
+        [(0.0, a), (1.0, b), (2.0, c)],
+        policy("RR", 1),
+        settings(cache_tokens=2 * p * BLOCK),
+        const_gap(),
+        tok,
+    )
+    by = {r.session: r for r in recs}
+    assert by["a"].evicted_tokens == 0 and by["b"].evicted_tokens == 0
+    assert by["c"].evicted_tokens == p * BLOCK

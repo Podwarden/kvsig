@@ -60,6 +60,8 @@ class Record:
     # part 3 only: cost_usd / (prompt_tokens x the serving provider's uncached prompt price), a
     # cost independent of the provider's price level (ruling R19); None if the provider is unknown
     cost_index: float | None = None
+    # simulator only: tokens evicted from the replica's cache to make room for this request
+    evicted_tokens: int | None = None
 
 
 @dataclass
@@ -86,6 +88,7 @@ class PrefixCache:
 
     def __init__(self, capacity_blocks: int):
         self.capacity = capacity_blocks
+        self.evictions = 0  # blocks evicted so far
         self._free: OrderedDict[Hashable, None] = OrderedDict()  # unpinned, LRU first
         self._pins: dict[Hashable, int] = {}
         self._ready: dict[Hashable, float] = {}  # every present block
@@ -122,6 +125,7 @@ class PrefixCache:
                         break  # everything else is pinned: skip the rest of the prompt
                     evicted, _ = self._free.popitem(last=False)
                     del self._ready[evicted]
+                    self.evictions += 1
                 self._pins[h] = 1
                 self._ready[h] = ready_at
             held.append(h)
@@ -227,7 +231,9 @@ def simulate(
         cached = hit * s.block
         first = prefill_start + s.a + s.b * (n_tokens - cached)
         rep.prefill_free_at = first
+        before = rep.cache.evictions
         r.held = rep.cache.acquire(hashes, ready_at=first)
+        evicted = (rep.cache.evictions - before) * s.block
         rep.running += 1
         d = r.decision
         records[r.slot] = Record(
@@ -242,6 +248,7 @@ def simulate(
             reason=d.reason,
             route_us=d.route_us,
             error=None,
+            evicted_tokens=evicted,
         )
         push(first + s.c * output_tokens(r.session, r.turn), _FINISH, r)
 

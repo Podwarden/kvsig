@@ -66,7 +66,8 @@ uv run kvbench sim                                    # part 1: full sweep, all 
 uv run kvbench sim --timing-pass                      # part 1: routing time, committed cell
 uv run kvbench run-vllm --endpoints URL1,URL2 --served-model MODEL \
     --sessions 10 --out-subdir part2-rehearsal        # rehearsal: any replica count, never reported
-uv run kvbench run-vllm --endpoints URL1,...,URL4 --served-model MODEL   # part 2 (committed count)
+uv run kvbench run-vllm --endpoints URL1,...,URL4 --served-model MODEL \
+    --kv-cache-tokens N                               # part 2 (committed count); N from vLLM's log
 uv run kvbench run-vllm --endpoints URL1,...,URL4 --served-model MODEL \
     --fixed-output-tokens 256 --out-subdir part2-calibration   # decode calibration for c
 uv run kvbench fit                                    # a, b, c into config service; fit.json
@@ -77,13 +78,16 @@ uv run kvbench report                                 # REPORT-<config>.md and r
 
 `sim` refuses to run while `service` is null, so the part 1 numbers that are reported come from
 a run after `fit`. `run-vllm` writes to `part2/` only when the number of endpoints equals the
-committed replica count; any other count needs an explicit `--out-subdir`.
+committed replica count; any other count needs an explicit `--out-subdir`. `--kv-cache-tokens`
+is the per-replica KV cache size that vLLM prints at startup ("GPU KV cache size: N tokens");
+the report compares it with the workload's working set.
 
 Results layout:
 
 ```
 results/<config>/
-  workload.jsonl, workload_summary.json   selected sessions; build counts, conv collisions
+  workload.jsonl, workload_summary.json   selected sessions; build counts, conv collisions,
+                                          workload SHA-256, working set in tokens
   part1/<cell>.jsonl                      simulator sweep, one file per setting
   part1-timing/<cell>.jsonl               committed cell, routing time measured
   part2/<policy>.jsonl                    live vLLM runs (read by the report)
@@ -95,6 +99,19 @@ results/<config>/
 
 Every record line carries its `setting`; the report checks that a part's files share one
 setting and marks the part "not comparable" otherwise.
+
+**Workload integrity.** `build-workload` writes the SHA-256 of `workload.jsonl` into
+`workload_summary.json`, and every run records the hash of the workload file it read. The report
+publishes the hash and marks a part "not comparable" when any of its files ran on another
+workload, so a reader can check the published workload and no one can swap it after seeing
+results.
+
+**Eviction pressure.** The working set is the number of distinct 16-token prompt blocks over
+every turn (what the workload would occupy in one cache that never evicts). The report states it
+as a multiple of one replica's cache and of all replicas' caches together: at about 1x one
+replica's cache or less, every policy finds its prefixes and routing barely matters. The
+simulator also counts the tokens each request evicted (column "evicted tokens"); vLLM does not
+expose that count, so part 2 shows only the working-set ratio.
 
 Publishing rule: results are published only if the bar (config `bar`, committed before any
 run) is met; otherwise the setup is rethought first. A rethink is a new, separately committed

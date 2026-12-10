@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -215,3 +216,13 @@ def read_workload(path: Path) -> list[Session]:
             if line.strip():
                 out.append(_session_from_row(json.loads(line)))
     return out
+
+
+def workload_sha256(path: Path) -> str:
+    """SHA-256 of the workload file's bytes, as hex: published so a reader can check that every
+    result was run on the workload that was built, and that it was not swapped afterwards."""
+    h = hashlib.sha256()
+    with Path(path).open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
