@@ -5,6 +5,30 @@ The library follows SemVer; spec versions are labelled `kvsig/N`.
 
 ## Unreleased
 
+- `tools/replay`: kvsig-replay, which compares kvsig's reusable prefix with the cached tokens a
+  provider reported, call by call, from recorded requests. Missing values are UNKNOWN, never 0.
+  Not part of the specification and not in the packages.
+- `data/lmwarden-demo-2026-11-22`: 1,216 calls of a synthetic agent run with kvsig ids (renumbered)
+  next to a vLLM engine's cached tokens.
+
+## 0.2.1 (2026-12-17)
+
+`kvsig` 0.2.1, `kvsig-native` 0.1.1 and `@kvsig/core` 0.1.1: the fixes from
+the pre-review audit. All three pass the 318 vectors of `vectors/v1` revision
+0.2 at Level 3; the 232 vectors of revision 0.1 are unchanged. `kvsig[native]`
+now requires `kvsig-native>=0.1.1,<0.2`, so the two backends give the same
+ids; publish `kvsig-native` first. No API change in `kvsig` or `kvsig-native`.
+
+### kvsig-native 0.1.1
+
+The Rust fixes below (#28, #29, #32, #35). Native interface version unchanged.
+
+### @kvsig/core 0.1.1 (TypeScript)
+
+The JS fixes below (#25, #26, #27, #29, #30, #32, #33), and the component ids
+of decision 0006 (`tool_ids`, `loose_tool_ids`, `sys_parts`, `loose_sys_parts`),
+which were on `main` after 0.1.0. It passes `vectors/v1-components` as well.
+
 ### Pre-review audit (decision 0007, issues #24 to #40)
 
 Vector set revision 0.2: 86 new vectors in `vectors/v1` (318 in all). No
@@ -29,12 +53,6 @@ The ids of requests with the shapes below can differ from a 0.1 release.
   and the rules the implementations already shared (#38).
 - README: vector counts (#40). Python README: how to reject `NaN`, `Infinity`
   and a byte order mark with `json.loads` (#34).
-
-- `tools/replay`: kvsig-replay, which compares kvsig's reusable prefix with the cached tokens a
-  provider reported, call by call, from recorded requests. Missing values are UNKNOWN, never 0.
-  Not part of the specification and not in the packages.
-- `data/lmwarden-demo-2026-11-22`: 1,216 calls of a synthetic agent run with kvsig ids (renumbered)
-  next to a vLLM engine's cached tokens.
 
 ## 0.2.0 (2026-12-03)
 

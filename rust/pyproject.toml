@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "kvsig-native"
-version = "0.1.0"
+version = "0.1.1"
 description = "Rust core of kvsig as a drop-in accelerator for the kvsig Python package"
 readme = "README.md"
 requires-python = ">=3.10"
