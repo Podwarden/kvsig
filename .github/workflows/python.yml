@@ -41,6 +41,9 @@ jobs:
       - name: Tests (python)
         if: matrix.impl == 'python'
         run: uv run --with pytest pytest -q
+      - name: All vectors on this Python version (python)
+        if: matrix.impl == 'python'
+        run: uv run python ../conformance/run.py -- "$(uv run python -c 'import sys; print(sys.executable)')" ../conformance/adapters/python_adapter.py
       - run: uv run --with ruff ruff check .
       - run: uv run --with ruff ruff format --check .
       - name: Cross-check CBOR against an independent encoder (python)
