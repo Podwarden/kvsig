@@ -1,6 +1,6 @@
 {
   "name": "@kvsig/core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Keyed, content-derived ids for LLM chat conversations (kvsig/1): an independent TypeScript implementation for OpenAI Chat Completions, OpenAI Responses and Anthropic Messages.",
   "license": "Apache-2.0",
   "author": "PodWarden Team",

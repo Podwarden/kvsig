@@ -55,7 +55,7 @@ export { parseJson, canonicalJson, type JsonValue, type JsonObject } from "./jso
 export { sha256, hmacSha256 } from "./sha256.js";
 
 /** The library version; it matches the spec draft revision (0.1). */
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 
 /** The dialects this release implements. */
 export const SUPPORTED = ["openai.chat", "openai.responses", "anthropic.messages"] as const;
