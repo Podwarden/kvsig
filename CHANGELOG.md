@@ -5,6 +5,31 @@ The library follows SemVer; spec versions are labelled `kvsig/N`.
 
 ## Unreleased
 
+### Pre-review audit (decision 0007, issues #24 to #40)
+
+Vector set revision 0.2: 86 new vectors in `vectors/v1` (318 in all). No
+existing vector changes; the 232 files of revision 0.1 are byte-identical.
+The ids of requests with the shapes below can differ from a 0.1 release.
+
+- JS: an empty `file_data`, `image_url`, `file_id` or `file_url` is absent
+  (#25); `image` and `document` blocks in an Anthropic assistant message are
+  opaque (#26); lone surrogates are kept through parsing and repaired when
+  encoded, so a data URL holding one is a plain URL (#27); arguments that are
+  not valid JSON are `args_raw` at any bracket depth (#33); an empty
+  `reasoning_text` blocks the summary fallback (#30); explicit `media_type` and
+  `input_audio.format` are normalised (#29).
+- Python and Rust: an opaque value's JSON text no longer counts against the
+  size cap (#28); `mime` strips ASCII whitespace and lowercases A to Z only
+  (#29); `type: null` is a present type for Responses items and Anthropic
+  tools (#32); an Anthropic text source is hashed after surrogate repair, and
+  lone surrogates are repaired before the loose rules (#35).
+- Spec: the rules above, plus validity before depth for arguments (#33), the
+  outcome for text that is not JSON (#34), prefix stability at message
+  boundaries (#36), the empty system prompt as a known non-equivalence (#37),
+  and the rules the implementations already shared (#38).
+- README: vector counts (#40). Python README: how to reject `NaN`, `Infinity`
+  and a byte order mark with `json.loads` (#34).
+
 - `tools/replay`: kvsig-replay, which compares kvsig's reusable prefix with the cached tokens a
   provider reported, call by call, from recorded requests. Missing values are UNKNOWN, never 0.
   Not part of the specification and not in the packages.

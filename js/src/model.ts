@@ -103,12 +103,30 @@ export function opaque(v: JsonValue, type: string): OpaquePart {
   return { t: "opaque", type, sha256: sha256(utf8(canonicalJson(withoutCacheControl(v)))) };
 }
 
+/**
+ * `s` without surrounding ASCII whitespace (space, tab, LF, CR, FF, VT) and
+ * with A to Z folded to lowercase; nothing else changes (issue #29).
+ */
+export function asciiToken(s: string): string {
+  return s.replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g, "").replace(/[A-Z]+/g, (m) => m.toLowerCase());
+}
+
+/** `v` when it is a non-empty string, else undefined (issue #25). */
+export function nonEmpty(v: JsonValue | undefined): string | undefined {
+  return typeof v === "string" && v !== "" ? v : undefined;
+}
+
+/** True when `s` holds a UTF-16 surrogate that is not part of a pair. */
+export function hasLoneSurrogate(s: string): boolean {
+  return /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+}
+
 export function mediaBytes(data: Uint8Array, mime: string): MediaPart {
-  return { t: "media", sha256: sha256(data), mime, src: "bytes" };
+  return { t: "media", sha256: sha256(data), mime: asciiToken(mime), src: "bytes" };
 }
 
 export function mediaRef(ref: string, src: "url" | "file_id", mime = ""): MediaPart {
-  return { t: "media", sha256: sha256(utf8(ref)), mime, src };
+  return { t: "media", sha256: sha256(utf8(ref)), mime: asciiToken(mime), src };
 }
 
 export function str(v: JsonValue | undefined): string | undefined {
@@ -163,9 +181,11 @@ export function parseDataUrl(url: string): { data: Uint8Array; mime: string } | 
   const comma = url.indexOf(",");
   if (comma < 0) return null;
   const header = url.slice(5, comma).split(";");
-  const mime = header[0]!.trim().toLowerCase();
-  const isB64 = header.slice(1).some((p) => p.trim().toLowerCase() === "base64");
+  const mime = header[0]!;
+  const isB64 = header.slice(1).some((p) => asciiToken(p) === "base64");
   const payload = url.slice(comma + 1);
+  // Data with a lone surrogate does not decode: the URL is a plain URL (#27).
+  if (hasLoneSurrogate(payload)) return null;
   if (isB64) {
     const data = fromBase64Strict(payload);
     return data === null ? null : { data, mime };
@@ -190,8 +210,15 @@ export function toolArgs(raw: JsonValue | undefined): { args: string } | { args_
   try {
     v = parseJson(raw, MAX_DEPTH);
   } catch (e) {
-    if (e instanceof NoIds) throw e;
-    return { args_raw: raw };
+    if (!(e instanceof NoIds)) return { args_raw: raw };
+    // Validity is decided first: text that is not JSON is args_raw however
+    // deeply its brackets open; only valid JSON too deep gives no ids (#33).
+    try {
+      JSON.parse(raw);
+    } catch {
+      return { args_raw: raw };
+    }
+    throw e;
   }
   return { args: canonicalJson(v) };
 }

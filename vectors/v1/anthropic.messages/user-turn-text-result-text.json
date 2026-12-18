@@ -1,0 +1,248 @@
+{
+  "id": "anthropic.messages/user-turn-text-result-text",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "anthropic.messages",
+  "category": "tool-refs",
+  "description": "A user turn [text, tool_result, text] is three messages (#39).",
+  "input": {
+    "model": "m",
+    "max_tokens": 64,
+    "messages": [
+      {
+        "role": "user",
+        "content": "x"
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "t1",
+            "name": "f",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "a"
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "t1",
+            "content": "r"
+          },
+          {
+            "type": "text",
+            "text": "b"
+          }
+        ]
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "x"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "t": "tool_call",
+              "ref": 0,
+              "args": "{}",
+              "name": "f"
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "t": "tool_result",
+              "ref": 0,
+              "parts": [
+                {
+                  "t": "text",
+                  "v": "r"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "b"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOFomRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmF4omRyb2xlaWFzc2lzdGFudGVwYXJ0c4GkYXRpdG9vbF9jYWxsY3JlZgBkYXJnc2J7fWRuYW1lYWaiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2YWGiZHJvbGVkdG9vbGVwYXJ0c4GjYXRrdG9vbF9yZXN1bHRjcmVmAGVwYXJ0c4GiYXRkdGV4dGF2YXKiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2YWI=",
+    "loose": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "x"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "t": "tool_call",
+              "ref": 0,
+              "args": "{}",
+              "name": "f"
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "a"
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "parts": [
+            {
+              "t": "tool_result",
+              "ref": 0,
+              "parts": [
+                {
+                  "t": "text",
+                  "v": "r"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "b"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOFomRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmF4omRyb2xlaWFzc2lzdGFudGVwYXJ0c4GkYXRpdG9vbF9jYWxsY3JlZgBkYXJnc2J7fWRuYW1lYWaiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2YWGiZHJvbGVkdG9vbGVwYXJ0c4GjYXRrdG9vbF9yZXN1bHRjcmVmAGVwYXJ0c4GiYXRkdGV4dGF2YXKiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2YWI=",
+    "keys": {
+      "0": {
+        "head": "00d8834118489ee8ca260d07a5049de776",
+        "sys": "00522fa71ad8593b94f64ea89784b931e7",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "007c8c737f405786677c38d5843e180253",
+          "0010423f245e36fa60ea77c5dd4147d0f4",
+          "0052e527259bd674c32c419afde03b24d8",
+          "00f11644bf5d12cdc84600731be756981a",
+          "001976e9499fe99745e84769e98ea21411"
+        ],
+        "nodes": [
+          "00b2dfe677816238e90ef2a40e06f620f7",
+          "00a81ffc12ceb4b85e52ed25e4e0c3a26b",
+          "0037a69b2f127ddc529413d91338989b6c",
+          "00e612f724d8ec0f9f5cfd4220e2e27ad1",
+          "00904bbfc67aa2355754ab2defca273d5a"
+        ],
+        "loose_head": "0067e6f30fde75227843104da3ce9b3cd5",
+        "loose_sys": "00b7730351410e86aef84f91a7e148655b",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "0038724d3e1d06403cfd2f7dff4c3c34d4",
+          "009df26be6dded7ea211b8c0aab2771e9e",
+          "0006c9d80b356316cdba784ed4d1e20444",
+          "0073cb348825299647b4ab69a8a383c174",
+          "00a17bacf3a9bc1aa9c0c148cbfc666fd8"
+        ],
+        "loose_nodes": [
+          "002d7a8dd84f7f99d1409350bb250c6cf9",
+          "00ad252606c6a28cdea4638c6cbe476867",
+          "00ccb9e6c3d112694fb4ce6c5de5c4df58",
+          "000f52994c19ac14dc6df3e212d6cbf770",
+          "008a9b567abb4f95c3f3407992e5d562de"
+        ],
+        "conv": "0029e34309aedfb8d6b4a739e097cc778a"
+      },
+      "255": {
+        "head": "ffd5a0cbe918357c0d3dcbf44b2ea9019d",
+        "sys": "ffda361a7c7fa035d99d90582725a347cb",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ff61089863938678d658fc081f63e1bfd7",
+          "ffd3e70d14001df648609d0e71a97f29be",
+          "ffd66299b6562f4ff9bdf19e72f04f56ee",
+          "ff3d1ef32ab2d32b75670b7e7eb316bf21",
+          "ff3a85c6e77c461daf3964b75cf347db8f"
+        ],
+        "nodes": [
+          "ff3f620f0c447fef2751c57bbe698941c0",
+          "ff63b8a60b22e41b377e35d5b0dfe2c88c",
+          "ff23b1ebb4ca2a77eb31a615732a36b0e4",
+          "ffc689a9765d57b60dfcccf3ba8cf5f8a0",
+          "ff49c4e7355e7eaf8167e0542d790684ae"
+        ],
+        "loose_head": "ffe7546a1d123f5224b9f94e8462a035a0",
+        "loose_sys": "ffca461561fd7aa254808883375d828b00",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "ff482a652b22c65790bf8ec2d6c87c47ec",
+          "ffcd913e70ea6584da2ae8cba980ee81c8",
+          "ffa002a233fcea8376e7c735d71ec038af",
+          "fff7b8e74c5005dfd4c142ee60dc74005d",
+          "ff4b9edd57f0d2e9be0af3761378afaa38"
+        ],
+        "loose_nodes": [
+          "ffc38a0c74a027167a346af0d779e9d32a",
+          "ff3661f82cc94e271f4bec230823248dc7",
+          "ff72b86db51dd0816cff840ac564680367",
+          "ff478d0f85b6a600b748ef8e3007450baa",
+          "ff8be3e4eafea6d0001eb0e5db0d0b886f"
+        ],
+        "conv": "ff7383cd756237bd39bd076e641664a1ed"
+      }
+    }
+  }
+}

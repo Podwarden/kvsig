@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from kvsig import jsontext
+from kvsig._text import scalar
 from kvsig.cbor import encode
 from kvsig.model import Canon, Message, Part
 
@@ -151,6 +152,9 @@ def _collapse(v: str, c: _Compiled) -> str:
 def loose_text(v: str, profile: LooseProfile = LOOSE_V1) -> str:
     """One text in its loose form ("" means the text is dropped)."""
     c = _compiled(profile)
+    # Lone surrogates are repaired before any text rule runs, so removing a
+    # block cannot join two halves into a new character (issue #35).
+    v = scalar(v)
     if "<" in v:
         for open_re, close_re in c.blocks:
             v = _strip_blocks(v, open_re, close_re)

@@ -16,6 +16,7 @@ import {
   parseDataUrl,
   RefTracker,
   splitHead,
+  nonEmpty,
   str,
   textPart,
   toolArgs,
@@ -46,8 +47,8 @@ function contentPart(p: JsonValue): Part | null {
     return textPart(str(get(p, "text")) ?? "");
   } else if (t === "input_image") {
     // The Responses image part, accepted here too.
-    const url = str(get(p, "image_url"));
-    const id = str(get(p, "file_id"));
+    const url = nonEmpty(get(p, "image_url"));
+    const id = nonEmpty(get(p, "file_id"));
     if (url !== undefined) return mediaFromUrl(url);
     if (id !== undefined) return mediaRef(id, "file_id");
   } else if (t === "image_url") {
@@ -63,8 +64,8 @@ function contentPart(p: JsonValue): Part | null {
     }
   } else if (t === "file") {
     const f = get(p, "file");
-    const data = str(get(f, "file_data"));
-    const id = str(get(f, "file_id"));
+    const data = nonEmpty(get(f, "file_data"));
+    const id = nonEmpty(get(f, "file_id"));
     if (data !== undefined) {
       const m = fileData(data);
       if (m !== null) return m;

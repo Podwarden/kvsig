@@ -1,0 +1,98 @@
+{
+  "id": "anthropic.messages/document-text-lone-surrogate",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "anthropic.messages",
+  "category": "unicode",
+  "description": "A text source with a lone surrogate is hashed after repair to U+FFFD (#35).",
+  "input": null,
+  "input_raw_b64": "eyJtb2RlbCI6Im0iLCJtYXhfdG9rZW5zIjo2NCwibWVzc2FnZXMiOlt7InJvbGUiOiJ1c2VyIiwiY29udGVudCI6W3sidHlwZSI6ImRvY3VtZW50Iiwic291cmNlIjp7InR5cGUiOiJ0ZXh0IiwibWVkaWFfdHlwZSI6InRleHQvcGxhaW4iLCJkYXRhIjoiYVx1ZDgwMGIifX1dfV19",
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "media",
+              "src": "bytes",
+              "mime": "text/plain",
+              "sha256": {
+                "$hex": "05087813392efc16fe8ff448920c6328e53af865df39419436659d9ffda90f7b"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBpGF0ZW1lZGlhY3NyY2VieXRlc2RtaW1lanRleHQvcGxhaW5mc2hhMjU2WCAFCHgTOS78Fv6P9EiSDGMo5Tr4Zd85QZQ2ZZ2f/akPew==",
+    "loose": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "media",
+              "src": "bytes",
+              "mime": "text/plain",
+              "sha256": {
+                "$hex": "05087813392efc16fe8ff448920c6328e53af865df39419436659d9ffda90f7b"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBpGF0ZW1lZGlhY3NyY2VieXRlc2RtaW1lanRleHQvcGxhaW5mc2hhMjU2WCAFCHgTOS78Fv6P9EiSDGMo5Tr4Zd85QZQ2ZZ2f/akPew==",
+    "keys": {
+      "0": {
+        "head": "00d8834118489ee8ca260d07a5049de776",
+        "sys": "00522fa71ad8593b94f64ea89784b931e7",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "002bd49467dc6f99576cfca7a2735ea405"
+        ],
+        "nodes": [
+          "00e22c1fe46777ae22e122355e065ce4f0"
+        ],
+        "loose_head": "0067e6f30fde75227843104da3ce9b3cd5",
+        "loose_sys": "00b7730351410e86aef84f91a7e148655b",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "0068d73d07649bb694168102c4940433c7"
+        ],
+        "loose_nodes": [
+          "00858b3d79be73a7f81395f5063a3d2fee"
+        ],
+        "conv": "004278fbb39e516218ebfc88400936c8f4"
+      },
+      "255": {
+        "head": "ffd5a0cbe918357c0d3dcbf44b2ea9019d",
+        "sys": "ffda361a7c7fa035d99d90582725a347cb",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ffbd1de987f02612129107ffac43bb85d0"
+        ],
+        "nodes": [
+          "ffeb67b77ff614a129b49bb42c4343097e"
+        ],
+        "loose_head": "ffe7546a1d123f5224b9f94e8462a035a0",
+        "loose_sys": "ffca461561fd7aa254808883375d828b00",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "ff712be87fbcdb65031a9cb1a2aeac2128"
+        ],
+        "loose_nodes": [
+          "ff90109490dbe540071a38e36540ac4ef2"
+        ],
+        "conv": "ff12b7cb6e3686cf69caa206dbca436938"
+      }
+    }
+  }
+}

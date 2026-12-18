@@ -126,73 +126,22 @@ pub fn text_part(v: &Text, budget: &mut Budget) -> Result<Option<V>, Error> {
 
 // ------------------------------------------------------------ text helpers
 
-fn is_ws(c: u32) -> bool {
-    matches!(
-        c,
-        0x09..=0x0D | 0x1C..=0x20 | 0x85 | 0xA0 | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000
-    )
-}
-
-/// `s.strip().lower()` of a Python string.
+/// `t` without surrounding ASCII whitespace (space, tab, LF, CR, FF, VT) and
+/// with A to Z folded to lowercase; every other character is kept (issue #29).
+/// ASCII bytes never occur inside a multi-byte UTF-8 or WTF-8 sequence, so
+/// working on bytes is exact.
 pub fn strip_lower(t: &Text) -> Text {
+    const WS: &[u8] = b" \t\n\r\x0c\x0b";
     let b = t.as_bytes();
     let mut s = 0;
     let mut e = b.len();
-    while s < e {
-        let (c, n) = crate::text::char_at(b, s);
-        if is_ws(c) {
-            s += n;
-        } else {
-            break;
-        }
+    while s < e && WS.contains(&b[s]) {
+        s += 1;
     }
-    while e > s {
-        // step back one char
-        let mut p = e - 1;
-        while p > s && (b[p] & 0xC0) == 0x80 {
-            p -= 1;
-        }
-        let (c, _) = crate::text::char_at(b, p);
-        if is_ws(c) {
-            e = p;
-        } else {
-            break;
-        }
+    while e > s && WS.contains(&b[e - 1]) {
+        e -= 1;
     }
-    let core = &b[s..e];
-    match t {
-        Text::S(_) | Text::St(_) => {
-            // valid UTF-8 by construction
-            let st = std::str::from_utf8(core).unwrap_or("");
-            Text::S(if st.is_ascii() {
-                st.to_ascii_lowercase()
-            } else {
-                st.to_lowercase()
-            })
-        }
-        Text::W(_) => {
-            // lowercase the valid runs, keep surrogate sequences as they are
-            let mut out = Vec::with_capacity(core.len());
-            let mut i = 0;
-            let mut run = 0;
-            while i < core.len() {
-                if core[i] == 0xED && i + 2 < core.len() && (0xA0..=0xBF).contains(&core[i + 1]) {
-                    if let Ok(st) = std::str::from_utf8(&core[run..i]) {
-                        out.extend_from_slice(st.to_lowercase().as_bytes());
-                    }
-                    out.extend_from_slice(&core[i..i + 3]);
-                    i += 3;
-                    run = i;
-                } else {
-                    i += 1;
-                }
-            }
-            if let Ok(st) = std::str::from_utf8(&core[run..]) {
-                out.extend_from_slice(st.to_lowercase().as_bytes());
-            }
-            Text::from_wtf8(out)
-        }
-    }
+    Text::from_wtf8(b[s..e].iter().map(|c| c.to_ascii_lowercase()).collect())
 }
 
 pub fn media_bytes(data: &[u8], mime: &Text) -> V {
@@ -370,7 +319,7 @@ pub fn without_cache_control_text(v: &Json) -> Result<String, Error> {
 /// A value the dialect mapping does not know: kept, hashed, never dropped.
 /// `type_` names it when the value carries no `type` member. Cache markers are
 /// not part of it.
-pub fn opaque(p: &Json, budget: &mut Budget, type_: Option<&str>) -> Result<V, Error> {
+pub fn opaque(p: &Json, _budget: &mut Budget, type_: Option<&str>) -> Result<V, Error> {
     let t: Text = match type_ {
         Some(s) => Text::from(s),
         None => match p.field("type") {
@@ -378,8 +327,9 @@ pub fn opaque(p: &Json, budget: &mut Budget, type_: Option<&str>) -> Result<V, E
             _ => Text::default(),
         },
     };
+    // Not charged to the budget: the canonical form holds only the hash, so
+    // the length of the JSON text is no lower bound of its size (issue #28).
     let text = without_cache_control_text(p)?;
-    budget.charge(text.chars().count())?;
     Ok(map(vec![
         ("t", V::s("opaque")),
         ("type", V::Str(t)),
@@ -428,4 +378,10 @@ pub fn args_entry(a: Args) -> (&'static str, V) {
         Args::Json(s) => ("args", V::Str(Text::S(s))),
         Args::Raw(t) => ("args_raw", V::Str(t)),
     }
+}
+
+/// True when `v` is an object with a `type` member, whatever its value: a
+/// `type` that is present is present even when it is null (issue #32).
+pub fn has_type(v: &Json) -> bool {
+    matches!(v, Json::Obj(o) if o.get("type").is_some())
 }

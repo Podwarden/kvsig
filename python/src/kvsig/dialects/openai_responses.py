@@ -140,7 +140,7 @@ def _is_assistant_side(item: Any) -> bool:
     t = item.get("type")
     if t in _ASSISTANT_SIDE or t in _SERVER_ITEMS:
         return True
-    return t in (None, "message") and item.get("role") == "assistant"
+    return ("type" not in item or t == "message") and item.get("role") == "assistant"
 
 
 class _Builder:
@@ -199,13 +199,14 @@ class _Builder:
             result = {"t": "tool_result", "ref": ref, "parts": _content(it.get("output"), b)}
             self.msgs.append({"role": "tool", "parts": [result]})
             return
-        if t in (None, "message"):
+        if "type" not in it or t == "message":
             role = it.get("role")
             role = role if isinstance(role, str) else ""
             b.charge(len(role))
             self.msgs.append({"role": role, "parts": _content(it.get("content"), b)})
             return
         # web_search_call, file_search_call, computer_call, mcp_*, item_reference, ...
+        # A present type that is not a string (null too) is not a message (#32).
         self.msgs.append({"role": "", "parts": [opaque(it, b)]})
 
 

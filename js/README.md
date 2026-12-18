@@ -4,7 +4,7 @@ Keyed, content-derived ids for LLM chat conversations. This is an independent
 TypeScript implementation of the
 [kvsig specification](https://github.com/Podwarden/kvsig/blob/main/SPEC.md)
 (`kvsig/1`, draft 0.1), written from the spec, its decisions and the test
-vectors. It passes all 232 vectors at conformance Level 3, byte for byte with
+vectors. It passes all 318 vectors of `vectors/v1` (revision 0.2) at conformance Level 3, byte for byte with
 the Python reference.
 
 A gateway or router that sees a stream of stateless chat requests can use it to

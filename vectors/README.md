@@ -7,7 +7,9 @@ them is in [conformance/](../conformance/README.md).
 
 The set is versioned: `manifest.json` names the spec label (`kvsig/1`), the
 loose profile the expected loose values use (`loose/1`) and the vector set
-revision (`0.1`, released with the reference library 0.1.0). From revision 0.1
+revision (`0.2`; revision `0.1`, 232 vectors, was released with the reference
+library 0.1.0, and revision `0.2` added 86 vectors after the pre-review audit,
+[decision 0007](../docs/decisions/0007-pre-review-audit-clarifications.md)). From revision 0.1
 on, the expected values of an existing vector never change; a change to the
 canonical bytes or ids needs a new spec label or loose profile, with its own
 vector set. A later revision may only add vectors that pin what the rules

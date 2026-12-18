@@ -1,4 +1,5 @@
 // The loose profile: the canonical form without harness noise (decision 0002,
+import { wellFormed } from "./text.js";
 // "Loose profile loose/1"; decision 0005 for loose/2). The table is data, and
 // its version is part of every loose id label.
 
@@ -122,6 +123,9 @@ function collapse(v: string, ws: ReadonlySet<number>): string {
 
 /** One text in its loose form ("" means the text is dropped). */
 export function looseText(v: string, profile: LooseProfile = LOOSE_V1): string {
+  // Repair lone surrogates before any text rule, so removing a block cannot
+  // join two halves into a new character (issue #35).
+  v = wellFormed(v);
   if (v.includes("<")) {
     for (const [o, c] of profile.blockTags) v = stripBlocks(v, o, c);
   }

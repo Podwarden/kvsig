@@ -52,6 +52,29 @@ if canon is not None:
 The same conversation sent as `"anthropic.messages"` or `"openai.responses"`
 gives the same ids. Hostile or oversized input never raises; it gives `None`.
 
+`canonicalize` takes a parsed body, so the parser is yours. Text that is not
+valid JSON by RFC 8259 must get no ids (spec Section 4.1), and the standard
+library's `json.loads` accepts `NaN`, `Infinity` and `-Infinity`. Reject them
+when you parse a request yourself:
+
+```python
+import json
+
+
+def _not_json(name: str) -> None:
+    raise ValueError(f"{name} is not JSON")
+
+
+def parse(raw_bytes: bytes):
+    """The parsed body, or None when the bytes are not JSON (then: no ids)."""
+    if raw_bytes.startswith(b"\xef\xbb\xbf"):  # json.loads skips a BOM; JSON has none
+        return None
+    try:
+        return json.loads(raw_bytes, parse_constant=_not_json)
+    except ValueError:  # also invalid UTF-8 and trailing text
+        return None
+```
+
 To check your install against the published test vectors, use the published
 test key (epoch 0) on the vector
 [`openai.chat/conv-base`](https://github.com/Podwarden/kvsig/blob/main/vectors/v1/openai.chat/conv-base.json):

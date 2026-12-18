@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT / "conformance" / "adapters"))
 sys.path.insert(0, str(ROOT / "python" / "src"))
 
 import cases  # noqa: E402
+import cases_audit  # noqa: E402, F401
 import cases_components  # noqa: E402
 import cases_hand  # noqa: E402, F401
 import cases_reply  # noqa: E402, F401
@@ -39,7 +40,7 @@ SPEC = "kvsig/1"
 FORMAT = 1
 #: The vector set revision. It moves with the draft revision of the spec; a
 #: revision may add vectors but never changes an existing expected value.
-REVISION = "0.1"
+REVISION = "0.2"
 TEST_KEYS = [
     {"name": "test-0", "epoch": 0, "key_hex": bytes(range(32)).hex()},
     {"name": "test-255", "epoch": 255, "key_hex": bytes(range(32, 64)).hex()},

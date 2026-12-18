@@ -1,0 +1,122 @@
+{
+  "id": "anthropic.messages/empty-system-text-block",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "anthropic.messages",
+  "category": "head",
+  "description": "system as one empty text block is a head message with no parts, like openai.chat (#37).",
+  "input": {
+    "model": "m",
+    "max_tokens": 64,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "system": [
+      {
+        "type": "text",
+        "text": ""
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [
+        {
+          "role": "system",
+          "parts": []
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgaJkcm9sZWZzeXN0ZW1lcGFydHOAZXRvb2xzgGhtZXNzYWdlc4GiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2Ymhp",
+    "loose": {
+      "head": [
+        {
+          "role": "system",
+          "parts": []
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgaJkcm9sZWZzeXN0ZW1lcGFydHOAZXRvb2xzgGhtZXNzYWdlc4GiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2Ymhp",
+    "keys": {
+      "0": {
+        "head": "00c81f2bbd22f7810fff4394b72ba8a4f5",
+        "sys": "0086446647790b47081a036327badff53a",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "006ab68e2caa01601261dfe441a3bd1f2f"
+        ],
+        "nodes": [
+          "0013eb4ffabef2b87e6416e8345011d439"
+        ],
+        "loose_head": "00605bea913e6d5758cde9ddc914ee8223",
+        "loose_sys": "00c71213589a2657e0e125bcf33b1469ee",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "0030c8d514f10b514ce19f4962d66ed022"
+        ],
+        "loose_nodes": [
+          "00d2e58daa0580e74467e042a27f08d52b"
+        ],
+        "conv": "008e0bda1a6fa9f054fd55003f3c70d14d"
+      },
+      "255": {
+        "head": "fffcfb48bee08ff3367598f0b213a3421c",
+        "sys": "ff8f0ffa7769ce3204d092619c3273f5d4",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ffc57fc60797f078abeac38d67d6aad3ef"
+        ],
+        "nodes": [
+          "ff1a3aeed33289031b21c8fe54e3e48ccb"
+        ],
+        "loose_head": "ff08b51ce7b87d0f872c92c2c660c6a537",
+        "loose_sys": "ff4ac77e97d89c01fe12107fba785fc833",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "fff3f394cc6774553bf38b6cd1489fabfb"
+        ],
+        "loose_nodes": [
+          "ffa03cbb08f850ec7322294e6950bac20d"
+        ],
+        "conv": "ff40053ffbd08372c213d3f25d900f4d0f"
+      }
+    }
+  },
+  "relations": [
+    {
+      "field": "head",
+      "other": "openai.chat/empty-system-message",
+      "same": true
+    }
+  ]
+}

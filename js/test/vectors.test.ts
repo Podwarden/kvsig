@@ -26,7 +26,7 @@ const vectorsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 // vectors/v1, and the component-id extension set vectors/v1-components
 // (decision 0006), whose expected ids add tool_ids, sys_parts and their loose forms.
 for (const [set, count] of [
-  ["v1", 232],
+  ["v1", 318],
   ["v1-components", 23],
 ] as const) {
   runSet(set, count);

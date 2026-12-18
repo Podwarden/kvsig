@@ -1,0 +1,122 @@
+{
+  "id": "openai.chat/tool-nonstring-name",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "openai.chat",
+  "category": "basics",
+  "description": "A non-string tool name and description become the empty string (#38).",
+  "input": {
+    "model": "m",
+    "messages": [
+      {
+        "role": "user",
+        "content": "x"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": 5,
+          "description": [
+            "d"
+          ],
+          "parameters": {}
+        }
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [],
+      "tools": [
+        {
+          "desc": "",
+          "name": "",
+          "schema": "{}"
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgGV0b29sc4GjZGRlc2NgZG5hbWVgZnNjaGVtYWJ7fWhtZXNzYWdlc4GiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2YXg=",
+    "loose": {
+      "head": [],
+      "tools": [
+        {
+          "desc": "",
+          "name": "",
+          "schema": "{}"
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgGV0b29sc4GjZGRlc2NgZG5hbWVgZnNjaGVtYWJ7fWhtZXNzYWdlc4GiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2YXg=",
+    "keys": {
+      "0": {
+        "head": "00c0e9b51b0006537e2b3a8e59413be0d1",
+        "sys": "00522fa71ad8593b94f64ea89784b931e7",
+        "tools": "00f593cb8842d7f910545b288bc07c0512",
+        "msgs": [
+          "007c8c737f405786677c38d5843e180253"
+        ],
+        "nodes": [
+          "00cf463e410f2601ba1c12a9e71b26baec"
+        ],
+        "loose_head": "0031c7dd1b131361a311f424b71c2354d3",
+        "loose_sys": "00b7730351410e86aef84f91a7e148655b",
+        "loose_tools": "00aefe514dcacae46366055d98bf936bd4",
+        "loose_msgs": [
+          "0038724d3e1d06403cfd2f7dff4c3c34d4"
+        ],
+        "loose_nodes": [
+          "00ed46ecaf7312f40e8051113b4d39760a"
+        ],
+        "conv": "0029e34309aedfb8d6b4a739e097cc778a"
+      },
+      "255": {
+        "head": "ff1aa7e1f2817bd0bc00b4e229bd42f634",
+        "sys": "ffda361a7c7fa035d99d90582725a347cb",
+        "tools": "ff3618fb011b825668f854db67ffcde877",
+        "msgs": [
+          "ff61089863938678d658fc081f63e1bfd7"
+        ],
+        "nodes": [
+          "ff9404dc6cbd0ee1d542b2047c21aa3c12"
+        ],
+        "loose_head": "ff6d70c9971caec2ff25e1f4c96b8820c0",
+        "loose_sys": "ffca461561fd7aa254808883375d828b00",
+        "loose_tools": "ff3c8d8e0b39f5530245069760ceaa414a",
+        "loose_msgs": [
+          "ff482a652b22c65790bf8ec2d6c87c47ec"
+        ],
+        "loose_nodes": [
+          "ff72ec50b0975d7fb3a257fafaef2e8531"
+        ],
+        "conv": "ff7383cd756237bd39bd076e641664a1ed"
+      }
+    }
+  }
+}

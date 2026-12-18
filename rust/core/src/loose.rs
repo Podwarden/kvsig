@@ -269,7 +269,9 @@ pub fn loose_text(v: &Text, p: &Profile) -> Text {
 
 /// The bytes of `loose_text` (WTF-8 when `v` is).
 pub fn loose_text_bytes(v: &Text, p: &Profile) -> Vec<u8> {
-    let mut cur: std::borrow::Cow<[u8]> = std::borrow::Cow::Borrowed(v.as_bytes());
+    // Lone surrogates are repaired before any text rule runs, so removing a
+    // block cannot join two halves into a new character (issue #35).
+    let mut cur: std::borrow::Cow<[u8]> = v.scalar_bytes();
     if cur.contains(&b'<') {
         for (o, c) in &p.blocks {
             if let Some(n) = strip_blocks(&cur, o, c) {

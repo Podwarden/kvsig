@@ -1,0 +1,111 @@
+{
+  "id": "openai.chat/tool-not-object",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "openai.chat",
+  "category": "basics",
+  "description": "A tool that is not an object is an other-tool with type \"\" and def its JSON text (#39).",
+  "input": {
+    "model": "m",
+    "messages": [
+      {
+        "role": "user",
+        "content": "x"
+      }
+    ],
+    "tools": [
+      "str"
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [],
+      "tools": [
+        {
+          "def": "\"str\"",
+          "type": ""
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgGV0b29sc4GiY2RlZmUic3RyImR0eXBlYGhtZXNzYWdlc4GiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2YXg=",
+    "loose": {
+      "head": [],
+      "tools": [
+        {
+          "def": "\"str\"",
+          "type": ""
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgGV0b29sc4GiY2RlZmUic3RyImR0eXBlYGhtZXNzYWdlc4GiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2YXg=",
+    "keys": {
+      "0": {
+        "head": "004acbd50febddfdcce9b4675f40e58410",
+        "sys": "00522fa71ad8593b94f64ea89784b931e7",
+        "tools": "00de2b3b2aa0e1118d55af095b2d2ff844",
+        "msgs": [
+          "007c8c737f405786677c38d5843e180253"
+        ],
+        "nodes": [
+          "00e2ef7d20d786478d6d5a34d518a011f8"
+        ],
+        "loose_head": "008e397070ac5e0529451dfb35c7a1835b",
+        "loose_sys": "00b7730351410e86aef84f91a7e148655b",
+        "loose_tools": "009fdab3779cc7ebcb25b3ab05c738d126",
+        "loose_msgs": [
+          "0038724d3e1d06403cfd2f7dff4c3c34d4"
+        ],
+        "loose_nodes": [
+          "0039c7a638ff02929d81d36bdccaaafc65"
+        ],
+        "conv": "0029e34309aedfb8d6b4a739e097cc778a"
+      },
+      "255": {
+        "head": "ff57b511bf214c7fc3f0bdc253590f7762",
+        "sys": "ffda361a7c7fa035d99d90582725a347cb",
+        "tools": "ff5b605d67b23f949b6073cbcd54803e27",
+        "msgs": [
+          "ff61089863938678d658fc081f63e1bfd7"
+        ],
+        "nodes": [
+          "ff73a1a64973096e8193c7a9370bf2b413"
+        ],
+        "loose_head": "ff150dc4e073ac9eafc67ce8b0e98a1abd",
+        "loose_sys": "ffca461561fd7aa254808883375d828b00",
+        "loose_tools": "ffeb6a897addef90a55576498774474472",
+        "loose_msgs": [
+          "ff482a652b22c65790bf8ec2d6c87c47ec"
+        ],
+        "loose_nodes": [
+          "ff0f05400169c16a02cd9c80b371cea4cb"
+        ],
+        "conv": "ff7383cd756237bd39bd076e641664a1ed"
+      }
+    }
+  }
+}

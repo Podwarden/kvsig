@@ -1,0 +1,123 @@
+{
+  "id": "openai.chat/conv-skips-empty-loose-first",
+  "spec": "kvsig/1",
+  "level": 2,
+  "dialect": "openai.chat",
+  "category": "conv-anchor",
+  "description": "A first body message that loosens to no parts is skipped by conv (#39).",
+  "input": {
+    "model": "m",
+    "messages": [
+      {
+        "role": "user",
+        "content": "<system-reminder>x</system-reminder>"
+      },
+      {
+        "role": "user",
+        "content": "hello"
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "<system-reminder>x</system-reminder>"
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hello"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOComRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdngkPHN5c3RlbS1yZW1pbmRlcj54PC9zeXN0ZW0tcmVtaW5kZXI+omRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmVoZWxsbw==",
+    "loose": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": []
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hello"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOComRyb2xlZHVzZXJlcGFydHOAomRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmVoZWxsbw==",
+    "keys": {
+      "0": {
+        "head": "00d8834118489ee8ca260d07a5049de776",
+        "sys": "00522fa71ad8593b94f64ea89784b931e7",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "0047728c96d2c9faca96440dc4d5bd74a7",
+          "00178cf5b6d262bddd31ab16376c18396a"
+        ],
+        "nodes": [
+          "0058d7da062757eab92c4d732aaee35dfc",
+          "00926f61260ad49f34c148990bb6298dfa"
+        ],
+        "loose_head": "0067e6f30fde75227843104da3ce9b3cd5",
+        "loose_sys": "00b7730351410e86aef84f91a7e148655b",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "00b84b3adcec4747ffc88826d637743899",
+          "007a21b595060811c17463a2ee4199efc2"
+        ],
+        "loose_nodes": [
+          "006704908a631a1534c2722c4054bd23c5",
+          "00ab6fe6843b1061ccaef4d1ed02085f3b"
+        ],
+        "conv": "00de4eed8ad3455137fc2fcfab8e1f80c8"
+      },
+      "255": {
+        "head": "ffd5a0cbe918357c0d3dcbf44b2ea9019d",
+        "sys": "ffda361a7c7fa035d99d90582725a347cb",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ff1b5ef3cc209e8b905eb60bb617c407ee",
+          "ff50107140f860fc5418f8723d49875d31"
+        ],
+        "nodes": [
+          "ffc352d5ad12498ad0902c6d9e27b50761",
+          "ff73f0b4a23e4729b1bdebd5a844090b4e"
+        ],
+        "loose_head": "ffe7546a1d123f5224b9f94e8462a035a0",
+        "loose_sys": "ffca461561fd7aa254808883375d828b00",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "ff8fd216fbd450abad36225033b4dc4c65",
+          "ff0ee8e944a16ce388d997194f1b81fbec"
+        ],
+        "loose_nodes": [
+          "ffe9f2143b718ae0f257336ef32f252c93",
+          "ffd334fec48049173f57446378028fc3f0"
+        ],
+        "conv": "ffa62ae5afab0d9b9d7d78342faf76e4c4"
+      }
+    }
+  }
+}

@@ -1,0 +1,128 @@
+{
+  "id": "openai.responses/assistant-run-open-1",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "openai.responses",
+  "category": "basics",
+  "description": "user then one assistant item (#36, first request of a pair).",
+  "input": {
+    "model": "m",
+    "input": [
+      {
+        "role": "user",
+        "content": "u"
+      },
+      {
+        "role": "assistant",
+        "content": "A"
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "u"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "t": "text",
+              "v": "A"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOComRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmF1omRyb2xlaWFzc2lzdGFudGVwYXJ0c4GiYXRkdGV4dGF2YUE=",
+    "loose": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "u"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "t": "text",
+              "v": "A"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOComRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmF1omRyb2xlaWFzc2lzdGFudGVwYXJ0c4GiYXRkdGV4dGF2YUE=",
+    "keys": {
+      "0": {
+        "head": "00d8834118489ee8ca260d07a5049de776",
+        "sys": "00522fa71ad8593b94f64ea89784b931e7",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "00fb3710e5258a1928c37bf9c3bf911b56",
+          "00c75a8901fdd2dc1a7de4a7a090d4fc84"
+        ],
+        "nodes": [
+          "009ab0ecc5a75b313c90104324e0bc907b",
+          "003caf0e015d95f9dc86c2ab03eee3ec20"
+        ],
+        "loose_head": "0067e6f30fde75227843104da3ce9b3cd5",
+        "loose_sys": "00b7730351410e86aef84f91a7e148655b",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "004ce4600290c09bebf933990fb9895a55",
+          "00154f14093ca221c08d313bbd5d74eca2"
+        ],
+        "loose_nodes": [
+          "0035f73636ff0fe29ee67d5739329767ff",
+          "009477a83248c314f25839e8e488f3c3cd"
+        ],
+        "conv": "00c445c34ba4939f6a4d61b0f9a8e14074"
+      },
+      "255": {
+        "head": "ffd5a0cbe918357c0d3dcbf44b2ea9019d",
+        "sys": "ffda361a7c7fa035d99d90582725a347cb",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ff30fb69dc2bfb6e7a922d0a1d6de16a86",
+          "ffac82e19f6f7933c68929e9163ea25e0f"
+        ],
+        "nodes": [
+          "ffd916c717f4ae69797c8b7c2e55b1baff",
+          "ffb54beea20856f370313430c9d56f4441"
+        ],
+        "loose_head": "ffe7546a1d123f5224b9f94e8462a035a0",
+        "loose_sys": "ffca461561fd7aa254808883375d828b00",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "ffac9a03621bb191071c7d90b340bbe6c0",
+          "ff9badd9a9510ce0311b8442c3a1601c0c"
+        ],
+        "loose_nodes": [
+          "ff36599f3c56125b30b559a6aa183f4879",
+          "ff2caa8e9dd478f59f508e14e4bc1fb65c"
+        ],
+        "conv": "ff5baf2824903ed11d964e228235ef2e32"
+      }
+    }
+  }
+}

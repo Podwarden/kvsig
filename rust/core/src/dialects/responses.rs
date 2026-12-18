@@ -154,7 +154,7 @@ fn is_assistant_side(item: &Json) -> bool {
     if in_set(t, &ASSISTANT_SIDE) || in_set(t, &SERVER_ITEMS) {
         return true;
     }
-    (t.is_null() || t.is_str("message")) && item.field("role").is_str("assistant")
+    (!has_type(item) || t.is_str("message")) && item.field("role").is_str("assistant")
 }
 
 struct MsgB {
@@ -270,7 +270,7 @@ impl Builder {
             });
             return Ok(());
         }
-        if t.is_null() || t.is_str("message") {
+        if !has_type(it) || t.is_str("message") {
             let role = match it.field("role") {
                 Json::Str(r) => r.clone(),
                 _ => Text::default(),
@@ -280,6 +280,7 @@ impl Builder {
             self.msgs.push(MsgB { role, parts });
             return Ok(());
         }
+        // A present type that is not a string (null too) is not a message (#32).
         let o = opaque(it, b, None)?;
         self.msgs.push(MsgB {
             role: Text::default(),

@@ -158,7 +158,9 @@ class Parser {
       if (c === 0x22) {
         out += s.slice(start, this.i);
         this.i++;
-        return wellFormed(out);
+        // Lone surrogates are kept here and repaired when the string is
+        // encoded, so a rule can still see them (issue #27).
+        return out;
       }
       if (c < 0x20) this.fail("control character in string");
       if (c !== 0x5c) {
@@ -236,7 +238,8 @@ class Parser {
 /**
  * Parse JSON text strictly (RFC 8259): no NaN or Infinity, no leading zeros, no
  * trailing text. Objects keep member order; a repeated member name keeps its
- * first position and takes the last value. Lone surrogates become U+FFFD.
+ * first position and takes the last value. Lone surrogates are kept; every
+ * encoder repairs them to U+FFFD.
  * Throws JsonSyntaxError on invalid text and NoIds when nested deeper than
  * `maxDepth` containers.
  */
@@ -264,7 +267,7 @@ export function parseJson(text: string | Uint8Array, maxDepth = BODY_MAX_DEPTH):
  */
 export function fromJS(v: unknown, depth = 0): JsonValue {
   if (v === null || typeof v === "boolean" || typeof v === "number") return v;
-  if (typeof v === "string") return wellFormed(v);
+  if (typeof v === "string") return v;
   if (typeof v === "bigint") return Number(v);
   if (depth >= BODY_MAX_DEPTH) throw new NoIds("nested too deep");
   if (v instanceof Map) {
@@ -272,7 +275,7 @@ export function fromJS(v: unknown, depth = 0): JsonValue {
     for (const [k, x] of v) {
       if (typeof k !== "string") throw new NoIds("map key is not a string");
       if (x === undefined || typeof x === "function" || typeof x === "symbol") continue;
-      m.set(wellFormed(k), fromJS(x, depth + 1));
+      m.set(k, fromJS(x, depth + 1));
     }
     return m;
   }
@@ -290,7 +293,7 @@ export function fromJS(v: unknown, depth = 0): JsonValue {
     for (const k of Object.keys(v)) {
       const x = (v as Record<string, unknown>)[k];
       if (x === undefined || typeof x === "function" || typeof x === "symbol") continue;
-      m.set(wellFormed(k), fromJS(x, depth + 1));
+      m.set(k, fromJS(x, depth + 1));
     }
     return m;
   }
@@ -356,7 +359,11 @@ function dumpInto(out: string[], v: JsonValue, sort: boolean, depth: number): vo
       }
       out.push("]");
     } else {
-      let entries = [...v.entries()];
+      // Keys as Unicode scalars; keys that become equal after surrogate repair
+      // merge: the last value wins, at the first position (Section 5.3).
+      const merged = new Map<string, JsonValue>();
+      for (const [k, x] of v) merged.set(wellFormed(k), x);
+      let entries = [...merged.entries()];
       if (sort) entries = entries.sort((a, b) => compareCodePoints(a[0], b[0]));
       out.push("{");
       for (let i = 0; i < entries.length; i++) {
