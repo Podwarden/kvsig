@@ -114,7 +114,8 @@ jobs:
         env:
           DRY_RUN: ${{ github.event_name != 'push' }}
         run: |
-          tgz=$(ls dist/kvsig-core-*.tgz)
+          # A leading ./ keeps npm from reading "dist/<file>" as a GitHub repository.
+          tgz=$(ls ./dist/kvsig-core-*.tgz)
           version=$(tar -xzOf "$tgz" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0)).version")
           if npm view "@kvsig/core@${version}" version > /dev/null 2>&1; then
             echo "@kvsig/core@${version} is already published; nothing to do"
