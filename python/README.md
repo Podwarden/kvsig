@@ -60,8 +60,10 @@ when you parse a request yourself:
 ```python
 import json
 
+
 def _not_json(name: str) -> None:
     raise ValueError(f"{name} is not JSON")
+
 
 def parse(raw_bytes: bytes):
     """The parsed body, or None when the bytes are not JSON (then: no ids)."""
