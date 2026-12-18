@@ -11,9 +11,12 @@ The library follows SemVer; spec versions are labelled `kvsig/N`.
 - `data/lmwarden-demo-2026-11-22`: 1,216 calls of a synthetic agent run with kvsig ids (renumbered)
   next to a vLLM engine's cached tokens.
 
-## 0.2.1 (2026-12-17)
+## 0.2.2 (2026-12-18)
 
-`kvsig` 0.2.1, `kvsig-native` 0.1.1 and `@kvsig/core` 0.1.1: the fixes from
+`kvsig` 0.2.1 was tagged but never published: its release test failed on
+Python 3.11 (see #33 below). 0.2.2 is the first release with these fixes.
+
+`kvsig` 0.2.2, `kvsig-native` 0.1.1 and `@kvsig/core` 0.1.1: the fixes from
 the pre-review audit. All three pass the 318 vectors of `vectors/v1` revision
 0.2 at Level 3; the 232 vectors of revision 0.1 are unchanged. `kvsig[native]`
 now requires `kvsig-native>=0.1.1,<0.2`, so the two backends give the same
@@ -47,6 +50,10 @@ The ids of requests with the shapes below can differ from a 0.1 release.
   (#29); `type: null` is a present type for Responses items and Anthropic
   tools (#32); an Anthropic text source is hashed after surrogate repair, and
   lone surrogates are repaired before the loose rules (#35).
+- Python 3.10 and 3.11: arguments that are not JSON are `args_raw` at any
+  bracket depth (#33). `json.loads` reaches the recursion limit there before
+  the syntax error, so the 0.2.1 tag failed its release test and was not
+  published.
 - Spec: the rules above, plus validity before depth for arguments (#33), the
   outcome for text that is not JSON (#34), prefix stability at message
   boundaries (#36), the empty system prompt as a known non-equivalence (#37),

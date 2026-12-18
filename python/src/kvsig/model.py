@@ -188,6 +188,86 @@ def _parse_int(s: str) -> int | float:
     return int(s) if len(s) <= 4000 else float(s)
 
 
+_JSON_WS = " \t\n\r"
+_JSON_NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?")
+
+
+def _is_json(text: str) -> bool:
+    """Whether ``text`` is one RFC 8259 JSON value, checked without recursion,
+    so any depth is fine. Accepts what ``json.loads`` with ``_reject_constant``
+    accepts: no NaN or Infinity, no control characters inside strings."""
+    n, i = len(text), 0
+    stack: list[str] = []  # "[" or "{" for each open container
+    expect = "value"  # "value", "key", "value_or_close", "key_or_close", "after"
+
+    def skip(j: int) -> int:
+        while j < n and text[j] in _JSON_WS:
+            j += 1
+        return j
+
+    while True:
+        i = skip(i)
+        if expect in ("value", "value_or_close"):
+            if i >= n:
+                return False
+            c = text[i]
+            if expect == "value_or_close" and c == "]":
+                stack.pop()
+                i, expect = i + 1, "after"
+                continue
+            if c in "[{":
+                stack.append(c)
+                i += 1
+                expect = "value_or_close" if c == "[" else "key_or_close"
+                continue
+            if c == '"':
+                try:
+                    _, i = json.decoder.scanstring(text, i + 1, True)
+                except ValueError:
+                    return False
+            elif text.startswith(("true", "null"), i):
+                i += 4
+            elif text.startswith("false", i):
+                i += 5
+            else:
+                m = _JSON_NUMBER.match(text, i)
+                if not m:
+                    return False
+                i = m.end()
+            expect = "after"
+        elif expect in ("key", "key_or_close"):
+            if i >= n:
+                return False
+            if expect == "key_or_close" and text[i] == "}":
+                stack.pop()
+                i, expect = i + 1, "after"
+                continue
+            if text[i] != '"':
+                return False
+            try:
+                _, i = json.decoder.scanstring(text, i + 1, True)
+            except ValueError:
+                return False
+            i = skip(i)
+            if i >= n or text[i] != ":":
+                return False
+            i, expect = i + 1, "value"
+        else:  # after a value
+            if not stack:
+                return i == n
+            if i >= n:
+                return False
+            c = text[i]
+            if c == ",":
+                i += 1
+                expect = "value" if stack[-1] == "[" else "key"
+            elif c == "]" and stack[-1] == "[" or c == "}" and stack[-1] == "{":
+                stack.pop()
+                i += 1
+            else:
+                return False
+
+
 def tool_args(raw: Any, budget: Budget) -> tuple[str, str]:
     """``("args", canonical JSON text)``, or ``("args_raw", raw)`` when a string
     does not parse as JSON."""
@@ -195,6 +275,12 @@ def tool_args(raw: Any, budget: Budget) -> tuple[str, str]:
         try:
             parsed = json.loads(raw, parse_constant=_reject_constant, parse_int=_parse_int)
         except RecursionError as e:
+            # Validity comes before depth (Section 4.1): text that is not JSON
+            # is args_raw at any depth. json.loads gives up near the recursion
+            # limit on Python 3.10 and 3.11 before it reaches a syntax error.
+            if not _is_json(raw):
+                budget.charge(len(raw))
+                return "args_raw", raw
             raise NoIds("tool arguments nest too deep") from e
         except ValueError:
             budget.charge(len(raw))
