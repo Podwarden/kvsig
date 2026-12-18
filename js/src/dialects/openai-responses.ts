@@ -13,6 +13,7 @@ import {
   parseDataUrl,
   RefTracker,
   splitHead,
+  nonEmpty,
   str,
   textPart,
   toolArgs,
@@ -53,14 +54,14 @@ function contentPart(p: JsonValue): Part | null {
   if (TEXT_TYPES.has(t)) {
     return textPart(str(p.get("text")) ?? "");
   } else if (t === "input_image") {
-    const url = str(p.get("image_url"));
-    const id = str(p.get("file_id"));
+    const url = nonEmpty(p.get("image_url"));
+    const id = nonEmpty(p.get("file_id"));
     if (url !== undefined) return mediaFromUrl(url);
     if (id !== undefined) return mediaRef(id, "file_id");
   } else if (t === "input_file") {
-    const data = str(p.get("file_data"));
-    const id = str(p.get("file_id"));
-    const url = str(p.get("file_url"));
+    const data = nonEmpty(p.get("file_data"));
+    const id = nonEmpty(p.get("file_id"));
+    const url = nonEmpty(p.get("file_url"));
     if (data !== undefined) {
       const m = fileData(data);
       if (m !== null) return m;
@@ -111,12 +112,14 @@ function reasoningPart(it: JsonValue): Part | null {
     Array.isArray(list)
       ? list.flatMap((p) => {
           const v = get(p, "text");
-          return get(p, "type") === type && typeof v === "string" && v !== "" ? [v] : [];
+          return get(p, "type") === type && typeof v === "string" ? [v] : [];
         })
       : [];
   let t = texts(get(it, "content"), "reasoning_text");
   if (t.length === 0) t = texts(get(it, "summary"), "summary_text");
-  if (t.length > 0) return { t: "reasoning", v: t.join("\n\n") };
+  // An item counts when its text is a string, even an empty one (#30).
+  const v = t.filter((x) => x !== "").join("\n\n");
+  if (v !== "") return { t: "reasoning", v };
   const enc = get(it, "encrypted_content");
   if (truthy(enc)) {
     return opaque(new Map([["encrypted_content", enc!]]), "reasoning");
@@ -185,6 +188,7 @@ function items(input: readonly JsonValue[], refs: RefTracker): Message[] {
         parts: [{ t: "tool_result", ref: refs.resolve(get(it, "call_id")), parts: contentParts(get(it, "output")) }],
       });
     } else {
+      // A type that is present but not a string (null too) is not a message (#32).
       out.push({ role: "", parts: [opaque(it, t)] });
     }
   }

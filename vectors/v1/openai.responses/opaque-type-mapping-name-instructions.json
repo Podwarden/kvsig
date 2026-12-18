@@ -1,0 +1,127 @@
+{
+  "id": "openai.responses/opaque-type-mapping-name-instructions",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "openai.responses",
+  "category": "opaque",
+  "description": "Non-string instructions are opaque instructions, not their own type (#31).",
+  "input": {
+    "model": "m",
+    "input": [
+      {
+        "role": "user",
+        "content": "x"
+      }
+    ],
+    "instructions": {
+      "type": "zz"
+    }
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "t": "opaque",
+              "type": "instructions",
+              "sha256": {
+                "$hex": "fdad66641e264ad9e39c4893f91daefc58787b88f73b81ad1ee9e4e5787688a3"
+              }
+            }
+          ]
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgaJkcm9sZWZzeXN0ZW1lcGFydHOBo2F0Zm9wYXF1ZWR0eXBlbGluc3RydWN0aW9uc2ZzaGEyNTZYIP2tZmQeJkrZ45xIk/kdrvxYeHuI9zuBrR7p5OV4doijZXRvb2xzgGhtZXNzYWdlc4GiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2YXg=",
+    "loose": {
+      "head": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "t": "opaque",
+              "type": "instructions",
+              "sha256": {
+                "$hex": "fdad66641e264ad9e39c4893f91daefc58787b88f73b81ad1ee9e4e5787688a3"
+              }
+            }
+          ]
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgaJkcm9sZWZzeXN0ZW1lcGFydHOBo2F0Zm9wYXF1ZWR0eXBlbGluc3RydWN0aW9uc2ZzaGEyNTZYIP2tZmQeJkrZ45xIk/kdrvxYeHuI9zuBrR7p5OV4doijZXRvb2xzgGhtZXNzYWdlc4GiZHJvbGVkdXNlcmVwYXJ0c4GiYXRkdGV4dGF2YXg=",
+    "keys": {
+      "0": {
+        "head": "005ea0e29e91431077ec9d1a971047acff",
+        "sys": "0076e181bec3df769e2393fb53acc38576",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "007c8c737f405786677c38d5843e180253"
+        ],
+        "nodes": [
+          "00bc762d25f71e32b03e5aa6b42cbd3ca6"
+        ],
+        "loose_head": "003ccf9037354ba723a94b24b6c71e8856",
+        "loose_sys": "003a486b1c1920bc93c8186f203a75153b",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "0038724d3e1d06403cfd2f7dff4c3c34d4"
+        ],
+        "loose_nodes": [
+          "009095903077e61cc28cb90dde9e35e129"
+        ],
+        "conv": "00e1045bb05ea5f0ee6110fd4a2886270c"
+      },
+      "255": {
+        "head": "ff9f5769a53efb251dd623cd73e09bdf42",
+        "sys": "ffaab13c5f7fc60e503b3184bdc595d9d6",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ff61089863938678d658fc081f63e1bfd7"
+        ],
+        "nodes": [
+          "ffdb78b9710339fc51c1b04071eb9e1a2c"
+        ],
+        "loose_head": "ff5a01f0dde530adc1e8258127224d3081",
+        "loose_sys": "ffc1b36b27b95e97cf80e1d49d3089bdf7",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "ff482a652b22c65790bf8ec2d6c87c47ec"
+        ],
+        "loose_nodes": [
+          "ff5645024b3267feacf0c056c6f84a5cfb"
+        ],
+        "conv": "ff189e80ffbccb82c0a1913de14acbc401"
+      }
+    }
+  }
+}

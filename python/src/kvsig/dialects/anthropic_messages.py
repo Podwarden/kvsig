@@ -17,6 +17,7 @@ from __future__ import annotations
 import binascii
 from typing import Any
 
+from kvsig._text import utf8
 from kvsig.model import (
     HEAD_ROLES,
     Budget,
@@ -48,7 +49,7 @@ def _source(block: dict[str, Any], budget: Budget) -> Part:
         except (binascii.Error, ValueError):
             return opaque(block, budget)
     if kind == "text" and isinstance(src.get("data"), str):
-        return media_bytes(src["data"].encode("utf-8", "surrogatepass"), mime)
+        return media_bytes(utf8(src["data"]), mime)
     if kind == "url" and isinstance(src.get("url"), str):
         return media_ref(src["url"], "url")
     if kind == "file" and isinstance(src.get("file_id"), str):
@@ -189,7 +190,9 @@ def _system(system: Any, budget: Budget) -> list[Message]:
 
 
 def _tool(t: Any, budget: Budget) -> dict[str, Any]:
-    if isinstance(t, dict) and t.get("type") in (None, "custom") and isinstance(t.get("name"), str):
+    # A type member that is present is a type, even when null (issue #32).
+    custom = isinstance(t, dict) and ("type" not in t or t["type"] == "custom")
+    if custom and isinstance(t.get("name"), str):
         name, desc = t["name"], t.get("description")
         desc = desc if isinstance(desc, str) else ""
         budget.charge(len(name) + len(desc))

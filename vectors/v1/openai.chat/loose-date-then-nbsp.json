@@ -1,0 +1,98 @@
+{
+  "id": "openai.chat/loose-date-then-nbsp",
+  "spec": "kvsig/1",
+  "level": 2,
+  "dialect": "openai.chat",
+  "category": "loose",
+  "description": "A date followed by a no-break space is not a date line and is kept (#39).",
+  "input": {
+    "model": "m",
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi\n2025-01-02\u00a0\nhello"
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi\n2025-01-02\u00a0\nhello"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdnVoaQoyMDI1LTAxLTAywqAKaGVsbG8=",
+    "loose": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "hi 2025-01-02 hello"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdnNoaSAyMDI1LTAxLTAyIGhlbGxv",
+    "keys": {
+      "0": {
+        "head": "00d8834118489ee8ca260d07a5049de776",
+        "sys": "00522fa71ad8593b94f64ea89784b931e7",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "006f6174cd6825da91c008c06a41495b9e"
+        ],
+        "nodes": [
+          "0024551eb8f9ed6909737dc43f39a3a517"
+        ],
+        "loose_head": "0067e6f30fde75227843104da3ce9b3cd5",
+        "loose_sys": "00b7730351410e86aef84f91a7e148655b",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "003a983f0f1ea560a0cfb694576c5fea3e"
+        ],
+        "loose_nodes": [
+          "00299a1744ae93a37693b1c50bd416a860"
+        ],
+        "conv": "004464a8f870abeb26273c8d79b47aff9f"
+      },
+      "255": {
+        "head": "ffd5a0cbe918357c0d3dcbf44b2ea9019d",
+        "sys": "ffda361a7c7fa035d99d90582725a347cb",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "fffd9e6bc12e12243c05f66edaf20da136"
+        ],
+        "nodes": [
+          "ff40644915493cea53a5b50e63e82ffad0"
+        ],
+        "loose_head": "ffe7546a1d123f5224b9f94e8462a035a0",
+        "loose_sys": "ffca461561fd7aa254808883375d828b00",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "ff0f16b9611aaf1046427160249f52cdf6"
+        ],
+        "loose_nodes": [
+          "ff591805d1b8b100c86594855d355d0641"
+        ],
+        "conv": "ffbad947415831d81fcbbd750c573925ee"
+      }
+    }
+  }
+}

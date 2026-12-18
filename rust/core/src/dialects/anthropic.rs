@@ -28,8 +28,8 @@ fn source(block: &Json, budget: &mut Budget) -> Result<V, Error> {
     }
     if kind.is_str("text") {
         if let Json::Str(d) = src.field("data") {
-            // str.encode("utf-8", "surrogatepass"): the raw WTF-8 bytes
-            return Ok(media_bytes(d.as_bytes(), &mime));
+            // Lone surrogates are repaired before hashing (Section 5.2, issue #35).
+            return Ok(media_bytes(&d.scalar_bytes(), &mime));
         }
     }
     if kind.is_str("url") {
@@ -235,7 +235,8 @@ fn system(s: &Json, budget: &mut Budget) -> Result<Vec<V>, Error> {
 fn tool(t: &Json, budget: &mut Budget) -> Result<V, Error> {
     if t.is_obj() {
         let ty = t.field("type");
-        if ty.is_null() || ty.is_str("custom") {
+        // A type member that is present is a type, even when null (#32).
+        if !has_type(t) || ty.is_str("custom") {
             if let Json::Str(name) = t.field("name") {
                 let empty = Text::default();
                 let desc = match t.field("description") {

@@ -1,0 +1,112 @@
+{
+  "id": "openai.chat/file-data-invalid-no-fallback",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "openai.chat",
+  "category": "media",
+  "description": "file_data that does not decode makes the part opaque; it does not fall back to file_id (#39).",
+  "input": {
+    "model": "m",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "file",
+            "file": {
+              "file_data": "@@@",
+              "file_id": "f1"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "opaque",
+              "type": "file",
+              "sha256": {
+                "$hex": "78f11de1d422366bce7722ba6cade69bab78d164dd05c8b85ee79e757c09bd19"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBo2F0Zm9wYXF1ZWR0eXBlZGZpbGVmc2hhMjU2WCB48R3h1CI2a853Irpsreabq3jRZN0FyLhe5551fAm9GQ==",
+    "loose": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "opaque",
+              "type": "file",
+              "sha256": {
+                "$hex": "78f11de1d422366bce7722ba6cade69bab78d164dd05c8b85ee79e757c09bd19"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBo2F0Zm9wYXF1ZWR0eXBlZGZpbGVmc2hhMjU2WCB48R3h1CI2a853Irpsreabq3jRZN0FyLhe5551fAm9GQ==",
+    "keys": {
+      "0": {
+        "head": "00d8834118489ee8ca260d07a5049de776",
+        "sys": "00522fa71ad8593b94f64ea89784b931e7",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "005500d88843bf5bd9215f728941ba8f69"
+        ],
+        "nodes": [
+          "00e8fed2bccddd557af8209f8b71d19776"
+        ],
+        "loose_head": "0067e6f30fde75227843104da3ce9b3cd5",
+        "loose_sys": "00b7730351410e86aef84f91a7e148655b",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "007815c16cf6a1068eab75fa9bc7fbe5a2"
+        ],
+        "loose_nodes": [
+          "00386e651d43f361b17bb0c32349fda46c"
+        ],
+        "conv": "00ba213c51487d966bac059823b8f9040b"
+      },
+      "255": {
+        "head": "ffd5a0cbe918357c0d3dcbf44b2ea9019d",
+        "sys": "ffda361a7c7fa035d99d90582725a347cb",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ffacc189b4f09949f3262521a0e7a08a64"
+        ],
+        "nodes": [
+          "ff0ce79a2a6565548d445c2fa31d8c69da"
+        ],
+        "loose_head": "ffe7546a1d123f5224b9f94e8462a035a0",
+        "loose_sys": "ffca461561fd7aa254808883375d828b00",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "ff13ab1204ab9a894df633e27822ac32a2"
+        ],
+        "loose_nodes": [
+          "ff7445a0a2f79cedd8de9b39e2d23e933f"
+        ],
+        "conv": "ff1cef7925a4f8feeccf7e644364452342"
+      }
+    }
+  }
+}

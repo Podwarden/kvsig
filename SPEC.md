@@ -243,8 +243,11 @@ opaque      = { "t": "opaque", "type": tstr, "sha256": bstr .size 32 }
   content, as 32 raw bytes. `src` says what was hashed, so that the three
   sources can never collide: `bytes` (the decoded bytes of inline data), `url`
   (the UTF-8 bytes of a URL), or `file_id` (the UTF-8 bytes of a provider file
-  id). `mime` is the media type, lowercase, with surrounding ASCII whitespace
-  removed. It is taken only from a data-URL header or an explicit field of the
+  id). `mime` is the media type with surrounding ASCII whitespace removed and
+  the letters A to Z lowercased. ASCII whitespace here, and wherever this
+  document strips a token, is exactly the six characters of the base64 rule of
+  Section 4.1 (space, tab, line feed, carriage return, form feed, vertical
+  tab); no other character is removed and no other letter is folded. It is taken only from a data-URL header or an explicit field of the
   request. It is never guessed from a file extension, and it is the empty
   string for a URL or file id. Media bytes are never put into the canonical
   form.
@@ -272,9 +275,12 @@ opaque      = { "t": "opaque", "type": tstr, "sha256": bstr .size 32 }
   position in the turn.
 
 `opaque`
-: A value that the dialect mapping does not understand. `type` is the `type`
-  member of the value when it is a string, otherwise a name that the mapping
-  gives (or the empty string). `sha256` is the SHA-256 of the UTF-8 bytes of
+: A value that the dialect mapping does not understand. When the mapping
+  names the opaque part (the names in Section 4.1, such as `content`,
+  `tool_call` or `audio`), that name is its `type`, even when the value has a
+  `type` member of its own. Otherwise `type` is the `type` member of the value
+  when it is a string, and the empty string when the member is absent or is
+  not a string (`null` included). `sha256` is the SHA-256 of the UTF-8 bytes of
   the canonical JSON text of the value, with the value's own top-level
   `cache_control` member removed (see below). An opaque value is never dropped.
 
@@ -337,6 +343,13 @@ is a body message even if its role is `system` or `developer`. So an
 instruction that is injected in the middle of a conversation extends the body.
 It does not change the head, and prefix ids stay prefixes.
 
+Prefix stability holds at canonical message boundaries. A message that a later
+request extends is a different message: in `openai.responses` a run of
+assistant-side items is one message (Section 4.3), and the run is not closed
+until an item that is not assistant-side follows it. So when a request appends
+an assistant item to a run that ended the previous request, the node id of
+that last message changes once. The ids of the messages before it do not.
+
 ## Dialect mappings
 
 Section 4. A dialect mapping turns a request into the canonical form. All
@@ -358,6 +371,16 @@ order is kept where it matters (Section 5.3). A JSON library whose objects
 reorder members (for example integer-like keys in JavaScript) is not suitable
 for this step.
 
+Text that is not a valid JSON text by [RFC8259] gets the no-ids outcome
+(Section 5.4). This includes the literals `NaN`, `Infinity` and `-Infinity`, a
+leading byte order mark, trailing text after the value, and bytes that are not
+valid UTF-8. An implementation that takes an already parsed value leaves this
+step to the caller, who MUST use a parser that rejects those inputs (the
+Python standard library's `json.loads` accepts `NaN` and `Infinity` unless
+`parse_constant` rejects them). Members that this section does not read do not
+count towards the depth limit of Section 5.3; an implementation MAY refuse a
+body that its JSON parser cannot handle, with the no-ids outcome.
+
 **Not a chat request.** The mapping returns the no-ids outcome when the request
 is not an object, or when the member that holds the messages is missing or has
 the wrong type. The member is `messages` for `openai.chat` and
@@ -366,12 +389,21 @@ the wrong type. The member is `messages` for `openai.chat` and
 **Text.** A string content becomes one text part. An empty text is dropped.
 
 **Names and roles.** A role or name that is not a string is the empty string.
-A name is kept only when it is a non-empty string.
+A name is kept only when it is a non-empty string. Only `openai.chat` reads a
+message `name`, on every role, `tool` and `function` included; the other
+dialects never keep one. A tool `name` or `description`, or a call `name`,
+that is not a string is the empty string.
 
-**Media from a URL string.** A string that starts with `data:` and has a comma
-is a data URL. The text between `data:` and the first comma is the header. It
-is split at `;`. The first item is the media type. The data is base64 when a
-later item, stripped of surrounding whitespace and lowercased, is `base64`.
+**Empty strings.** Where a rule says "when it is a non-empty string", an empty
+string is treated as absent and the next alternative applies.
+
+**Media from a URL string.** A string that starts with `data:` (matched
+case-sensitively: `DATA:` is a plain URL) and has a comma is a data URL. The
+text between `data:` and the first comma is the header. It is split at `;`.
+The first item is the media type, whatever it is (`data:base64,QUJD` has media
+type `base64` and percent-decoded data). The data is base64 when a later item,
+with surrounding ASCII whitespace removed and A to Z lowercased (Section 3.3),
+is `base64`.
 Otherwise the data is percent-decoded ([RFC3986], [RFC2397]); a `%` that does
 not start a valid escape stays as it is. If the data decodes, the part is
 `media` with `src` `bytes`, the hash of the decoded bytes and the media type
@@ -386,12 +418,16 @@ decoded after removing every ASCII whitespace character (space, tab, line
 feed, carriage return, form feed, vertical tab), in every dialect, so that
 line-wrapped data hashes the same as unwrapped data. Any other deviation (a
 character outside the alphabet, missing or wrong padding) is an error, and the value
-becomes an opaque part, except where stated otherwise above.
+becomes an opaque part, except where stated otherwise above. Non-zero bits in
+the last group are ignored, as most decoders do (`QR==` is one byte, `0x41`);
+a decoder that rejects them (a "strict" mode) is not suitable.
 
 **Tool arguments.** An arguments string is parsed as a JSON text. The literals
 `NaN`, `Infinity` and `-Infinity` are not JSON and do not parse. When parsing
 succeeds, the part has `args`, the canonical JSON text of the parsed value.
-When it fails, the part has `args_raw`, the string as given (including the
+Validity is decided first: arguments that are not valid JSON give `args_raw`
+however deeply their brackets open, and only valid JSON that nests deeper than
+Section 5.3 allows gives the no-ids outcome. When parsing fails, the part has `args_raw`, the string as given (including the
 empty string). Arguments that the request gives as a JSON value other than a
 string are used as that value: `args` holds its canonical JSON text. The
 canonical JSON text of an absent value is `null`.
@@ -399,9 +435,18 @@ canonical JSON text of an absent value is `null`.
 **Opaque values.** Any content that a mapping does not list is an opaque part.
 This includes a content item or message that is not an object, an object whose
 type is unknown, and a value that fails to decode. The names that the mappings
-give as `type` when the value has none of its own are: `content`, `part`,
-`message`, `block`, `item`, `tool_call`, `function_call`, `refusal`, `audio`,
-`instructions`, `reasoning`.
+give as `type` are: `content`, `part`, `message`, `block`, `item`,
+`tool_call`, `function_call`, `refusal`, `audio`, `instructions`,
+`reasoning`. Where a mapping names an opaque part, the name wins over the
+value's own `type` member (Section 3.3).
+
+**Absent and present members.** A member is absent only when the object has
+no member of that name. A `type` member that is present is present even when
+its value is `null`, `0` or `false`: "no `type`" in the mappings means the
+object has no `type` member. Where a rule asks whether a value is "truthy",
+the values `null`, `false`, `0` (any number equal to zero, `-0` included), the
+empty string, the empty array and the empty object are not truthy, and every
+other value is.
 
 **Cache markers and citations.** A `cache_control` member is ignored as
 described in Section 3.3.
@@ -448,7 +493,7 @@ of an array is mapped as follows.
 | not an object | opaque, type name `part` |
 | `type` is `text`, `input_text` or `output_text`; or there is no `type` and `text` is a string | text from `text` (a non-string `text` is empty and dropped) |
 | `type` is `image_url` or `video_url` | media from the URL string, which is the `url` member of the `image_url` (or `video_url`) object, or the value itself when it is not an object |
-| `type` is `input_audio`, the member is an object | media of the decoded `data`, `src` `bytes`, `mime` `audio/` followed by `format` when `format` is a non-empty string, otherwise the empty string; opaque (the whole item) when `data` does not decode |
+| `type` is `input_audio`, the member is an object | media of the decoded `data`, `src` `bytes`, `mime` `audio/` followed by `format` when `format` is a non-empty string (then normalised as in Section 3.3: `MP3` gives `audio/mp3`), otherwise the empty string; opaque (the whole item) when `data` is not a string; opaque (the whole item) when `data` does not decode |
 | `type` is `file` | see below |
 | `type` is `input_image` | media from `image_url` when it is a non-empty string; else a `file_id` reference from `file_id` when that is a non-empty string; else opaque |
 | anything else | opaque (the whole item) |
@@ -499,7 +544,9 @@ its `type` is `reasoning`, `function_call` or `custom_tool_call`; or one of the
 server-side tool types `web_search_call`, `file_search_call`, `computer_call`,
 `code_interpreter_call`, `image_generation_call`, `local_shell_call`,
 `mcp_call`, `mcp_list_tools`, `mcp_approval_request`; or it is a message
-(`type` is `message` or absent) with role `assistant`.
+(`type` is `message`, or the item has no `type` member) with role `assistant`.
+An item whose `type` is present and not a string (`null` included) is not a
+message; it falls under "anything else" below.
 
 A run of consecutive assistant-side items is one assistant message, in item
 order. Any item that is not assistant-side (including an item that is not an
@@ -517,18 +564,25 @@ assistant message.
 | a server-side tool type | one opaque part (the whole item) |
 | assistant `message` | the parts of its `content`, appended to the assistant message |
 | `function_call_output`, `custom_tool_call_output` | a message with role `tool` and one `tool_result` with `parts` from `output` (content rules below) and `ref` from `call_id` |
-| `message`, or no `type` | a message with the item's `role` (the empty string if not a string) and the parts of its `content` |
+| `message`, or no `type` member | a message with the item's `role` (the empty string if not a string) and the parts of its `content` |
 | anything else (`item_reference` and so on) | a message with role `""` and one opaque part (the whole item) |
+
+An assistant `message` item with no content parts still opens the run, so a
+`function_call` after it joins the same assistant message. A `refusal` content
+part without a `refusal` member is hashed as `{"refusal": null}`.
 
 For a `function_call` or `custom_tool_call` whose `call_id` is a string, the
 map of Section 3.5 gets `call_id` mapped to the call's `ref`.
 
-**Reasoning.** The candidate texts are the string `text` members of the items
-of type `reasoning_text` in the `content` array. When there is no such item,
-they are those of the items of type `summary_text` in the `summary` array. The
+**Reasoning.** The candidate texts are the `text` members of the items of type
+`reasoning_text` in the `content` array whose `text` is a string; an empty
+string counts. When there is no such item, they are the string `text` members
+of the items of type `summary_text` in the `summary` array. So an empty
+`reasoning_text` blocks the summary, and a `reasoning_text` whose `text` is not
+a string does not. The
 value is the non-empty candidates joined by a blank line (`\n\n`). When the result is non-empty, it is the value of
 a `reasoning` part. When it is empty and `encrypted_content` is present and
-truthy, the part is opaque with type name `reasoning` and the value
+truthy (Section 4.1), the part is opaque with type name `reasoning` and the value
 `{"encrypted_content": <value>}`. Otherwise there is no part.
 
 **Content.** A string is one text part (none when empty). `null` is no parts.
@@ -608,11 +662,8 @@ object is opaque with type name `block`. `text` is text. `image` and
 - `type` `file` with a string `file_id`: a `file_id` reference.
 - otherwise: opaque (the whole block).
 
-**Open issue:** For `type` `text`, the reference implementations encode `data`
-to UTF-8 with lone surrogates kept as three-byte sequences (Python
-`surrogatepass`), not replaced by U+FFFD as the rule of Section 5.2 says for
-every other text. The vectors do not pin this. A request with a lone surrogate
-in such a source is an edge case; the text is as implemented.
+For `type` `text`, the bytes hashed are the UTF-8 of `data` after the repair of
+Section 5.2: a lone surrogate becomes U+FFFD, as for every other string.
 
 **Assistant message.** When `content` is not an array, the parts are those of
 the content as above. Otherwise each block, in order:
@@ -623,9 +674,9 @@ the content as above. Otherwise each block, in order:
 | `thinking` | `reasoning` with the `thinking` string, when it is a non-empty string; otherwise nothing. The `signature` is not read. |
 | `text` | text |
 | `tool_use` | `tool_call` with `name`, `args` the canonical JSON text of `input`, and `ref` the index among the `tool_use` blocks of this message. When `id` is a string, the map of Section 3.5 gets `id` mapped to that index. |
-| anything else (`redacted_thinking`, `server_tool_use`, `*_tool_result`, any newer block) | opaque (the whole block) |
+| anything else (`redacted_thinking`, `server_tool_use`, `*_tool_result`, `image`, `document`, any newer block) | opaque (the whole block); `image` and `document` are media only in user and tool-result content |
 
-**Tools.** A tool object with no `type` (or `type` `custom`) and a string
+**Tools.** A tool object with no `type` member (or `type` `custom`) and a string
 `name` becomes `{"name", "desc", "schema"}` from `name`, `description` and
 `input_schema`. Any other tool becomes `{"type", "def"}`, with `def` the
 canonical JSON text of the tool with its top-level `cache_control` removed.
@@ -662,6 +713,11 @@ because one dialect cannot express them:
 7. The role of a head message. A system prompt sent as `system` and the same
    text sent as `developer` differ in the exact profile, and in `loose/1`
    (Section 6.4).
+8. An empty system prompt. A Chat `system` message with empty content, a
+   Responses `system` or `developer` item with empty content, and an Anthropic
+   `system` array holding one empty text block each give a head message with
+   no parts. An Anthropic `system` that is the empty string or the empty
+   array, and an empty Responses `instructions`, give no head message.
 
 ## Canonical encoding
 
@@ -714,7 +770,9 @@ surrogate pair is the single code point it stands for. A lone surrogate
 becomes U+FFFD. No Unicode normalisation is applied: strings that differ only
 by normal form are different.
 
-This applies to every text string that is put in a CBOR text string, to every
+The repair comes before any other rule that reads the text: the loose text
+rules of Section 6.2 see the repaired string, so removing a block cannot join
+two lone halves into one character. This applies to every text string that is put in a CBOR text string, to every
 string and member name that is put in a canonical JSON text, and to every
 string that is hashed (URLs, file ids, canonical JSON text of opaque values).
 
@@ -769,7 +827,9 @@ request. A request exactly at the cap gets ids.
 
 An implementation MAY stop early on any lower bound of the size. For example
 it may count the code points of strings that appear verbatim in the canonical
-form, since each is at least as many UTF-8 bytes. It MUST NOT reject a request
+form, since each is at least as many UTF-8 bytes. The JSON text of an opaque
+value is not such a string: the canonical form holds only its hash, so its
+length is not a lower bound and MUST NOT be counted. It MUST NOT reject a request
 that the exact check accepts.
 
 The cap is configurable per call. A different cap is local policy: it decides
@@ -1356,8 +1416,9 @@ the size of the request, with these limits:
   gives the no-ids outcome.
 - JSON values that are kept (tool arguments, schemas, opaque values) nest at
   most 128 containers. A deeper value gives the no-ids outcome. A string of
-  arguments that nests far more (5000 levels) MUST also give the no-ids outcome
-  and not crash the implementation.
+  valid JSON arguments that nests far more (5000 levels) MUST also give the
+  no-ids outcome and not crash the implementation. Arguments that are not valid
+  JSON are `args_raw` however deep their brackets open (Section 4.1).
 - The loose rules (removal of blocks and date lines, whitespace collapse)
   SHOULD run in time linear in the length of the text. The reference
   implementation does. An unclosed tag leaves the rest of the text as it is.
@@ -1412,7 +1473,7 @@ There are three version numbers, and they move independently:
 
 **What is stable.** For the spec label `kvsig/1` and the loose profile
 `loose/1`, the canonical bytes and every id given by the vectors in
-`vectors/v1` (vector set revision 0.1, 232 vectors, listed in
+`vectors/v1` (vector set revision 0.2, 318 vectors, listed in
 `vectors/v1/manifest.json` with their hashes) are fixed. An implementation
 that passes them today keeps passing them. Specifically:
 
@@ -1513,13 +1574,14 @@ implementation does. Among them:
 ### 13.5 What the vectors do not cover
 
 Streamed responses, the legacy completions dialect, a request near the default
-cap, inputs that are not valid UTF-8 JSON, and key-ring lookup.
+cap, inputs that are not valid UTF-8 JSON (Section 4.1 defines their outcome,
+but a vector carries a parsed input), and key-ring lookup.
 
 ### 13.6 Claiming conformance
 
 Conformance is self-declared. Run the runner at the level claimed, link the
 output, and name the vector set revision that it prints (for example `kvsig/1`
-revision 0.1).
+revision 0.2).
 
 ## Registries
 

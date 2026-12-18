@@ -45,7 +45,7 @@ This document specifies stable identifiers for a chat conversation and its prefi
 <em>This section describes the status of this document at the time of its publication.</em>
 </p>
 <p>
-This is draft 0.1 of <code>kvsig/1</code>. The full text is written, and an independent re-derivation from the text alone reproduces all 255 test vectors. The identifiers it produces are fixed: see <a href="#versioning">section 12</a>. Where the text and the vectors in <code>vectors/v1</code> disagree, the vectors win and the disagreement is a defect in the text. Questions the text leaves open are marked "Open issue".
+This is draft 0.1 of <code>kvsig/1</code>. The full text is written, and an implementation written from the text alone reproduced all 255 test vectors of revision 0.1 (232 plus 23 component vectors), and the vector set is now at revision 0.2 (318 vectors). The identifiers it produces are fixed: see <a href="#versioning">section 12</a>. Where the text and the vectors in <code>vectors/v1</code> disagree, the vectors win and the disagreement is a defect in the text. Questions the text leaves open are marked "Open issue".
 </p>
 <p>
 The same text is published as the Internet-Draft <code>draft-petrov-kvsig-00</code>, and both are built from <code>SPEC.md</code> in the repository.
@@ -129,7 +129,7 @@ There are three version numbers, and they move independently.
 </tbody>
 </table>
 </div>
-<p><strong>12.1 What is stable.</strong> For the spec label <code>kvsig/1</code> and the loose profile <code>loose/1</code>, the canonical bytes and every identifier given by the 232 vectors of <code>vectors/v1</code> are fixed.</p>
+<p><strong>12.1 What is stable.</strong> For the spec label <code>kvsig/1</code> and the loose profile <code>loose/1</code>, the canonical bytes and every identifier given by the 318 vectors of <code>vectors/v1</code> (revision 0.2) are fixed.</p>
 <ol>
 <li>No release changes the canonical bytes or the identifiers of any input under an existing spec label and loose profile. Such a change is published under a new label or profile, with its own vector set.</li>
 <li>The expected values of an existing vector never change. New vectors may be added only when they pin what the current rules already give.</li>

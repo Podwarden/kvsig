@@ -56,7 +56,9 @@ function block(b: JsonValue, assistant: boolean): Part | null {
   if (!isObject(b)) return opaque(b, "block");
   const t = str(b.get("type"));
   if (t === "text") return textPart(str(b.get("text")) ?? "");
-  if (t === "image" || t === "document") return media(b);
+  // image and document are media in user and tool-result blocks only; in an
+  // assistant message they are opaque like any other block (#26).
+  if ((t === "image" || t === "document") && !assistant) return media(b);
   if (t === "thinking" && assistant) {
     const v = str(b.get("thinking")) ?? "";
     return v === "" ? null : { t: "reasoning", v };
@@ -146,7 +148,7 @@ function turn(m: JsonValue, refs: RefTracker): Message[] {
 
 function anthropicTool(t: JsonValue): Tool {
   const type = get(t, "type");
-  if (isObject(t) && (type === undefined || type === null || type === "custom") && typeof t.get("name") === "string") {
+  if (isObject(t) && (type === undefined || type === "custom") && typeof t.get("name") === "string") {
     return functionTool(t.get("name"), t.get("description"), t.get("input_schema"));
   }
   return otherTool(withoutCacheControl(t));

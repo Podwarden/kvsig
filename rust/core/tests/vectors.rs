@@ -74,7 +74,7 @@ fn loose_form(c: &kvsig_core::Canon, p: &Profile) -> Vec<u8> {
 
 #[test]
 fn all_vectors() {
-    run_set("v1", false, 232);
+    run_set("v1", false, 318);
 }
 
 #[test]

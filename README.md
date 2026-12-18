@@ -95,19 +95,24 @@ the same deployment key computes the same ids. See
 ## Status
 
 Draft 0.1. Released: `kvsig` 0.2.0 and `kvsig-native` 0.1.0 on PyPI,
-`@kvsig/core` 0.1.0 on npm; all three pass the 232 vectors at Level 3. What
+`@kvsig/core` 0.1.0 on npm; all three pass the 232 vectors of vector set
+revision 0.1 at Level 3, and the code on `main` passes revision 0.2 (318
+vectors). What
 draft 0.1 promises:
 
 - **Ids are stable.** Under the spec label `kvsig/1` and the default loose
   profile `loose/1`, the canonical bytes and ids pinned by the
-  [`vectors/v1`](vectors/) test vectors (revision 0.1) do not change in any
+  [`vectors/v1`](vectors/) test vectors (revision 0.2) do not change in any
   later release. A change to them ships as a new label or profile version.
 - **`loose/2` is experimental.** It ships as `LOOSE_V2`, has no vectors yet, and
   may change until [decision 0005](docs/decisions/0005-developer-role-in-the-loose-form.md)
   is accepted.
 - **The text is complete, with open issues marked.** [SPEC.md](SPEC.md) is
-  the full normative text, checked against all 255 vectors by an independent
-  re-derivation. Where the text and the vectors disagree, the vectors win.
+  the full normative text. `vectors/v1` holds 318 vectors (revision 0.2) and
+  `vectors/v1-components` 23 more; the independent re-derivation
+  (`vectors/tools/xcheck.py`) recomputes the 330 of them that have ids. Before
+  revision 0.2, an implementation written from the text alone passed all 255
+  vectors of revision 0.1 plus the components (232 + 23). Where the text and the vectors disagree, the vectors win.
   Questions the text leaves open are marked "Open issue".
 
 The full policy: [Versioning and compatibility](SPEC.md#versioning-and-compatibility).

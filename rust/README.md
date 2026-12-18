@@ -47,7 +47,7 @@ For development: `maturin develop --release` inside an activated venv.
 
 ```bash
 cargo test && cargo clippy --all-targets -- -D warnings          # in rust/
-python conformance/run.py -- python conformance/adapters/native_adapter.py   # 232/232
+python conformance/run.py -- python conformance/adapters/native_adapter.py   # 318/318
 KVSIG_IMPL=native pytest python/tests                            # the Python suite, unchanged
 KVSIG_FUZZ_N=20000 KVSIG_IMPL=native pytest python/tests/test_native_differential.py
 python python/benchmarks/bench.py                                # with KVSIG_IMPL=python|native
@@ -97,6 +97,6 @@ portable code on macOS).
 
 `core/src`: `text.rs` (Python strings, WTF-8), `json.rs` (canonical JSON text
 and a `json.loads`-equivalent parser), `cbor.rs`, `model.rs`, `dialects/`,
-`loose.rs`, `ids.rs`. `core/tests/vectors.rs` runs all 232 vectors in pure
+`loose.rs`, `ids.rs`. `core/tests/vectors.rs` runs all 318 vectors in pure
 Rust. `py/src/lib.rs` is the PyO3 module. The Python side is
 `python/src/kvsig/_backend.py` (selection) and `_native_api.py` (rebinding).

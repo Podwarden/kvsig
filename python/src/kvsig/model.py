@@ -91,14 +91,24 @@ def _sha(data: bytes) -> bytes:
 
 
 _B64_WS = re.compile(r"[ \t\n\r\f\v]+")
+#: ASCII whitespace: the six characters the base64 rule removes. Media types
+#: and data URL tokens are stripped of these only (issue #29).
+_ASCII_WS = " \t\n\r\f\v"
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def ascii_token(s: str) -> str:
+    """``s`` with surrounding ASCII whitespace removed and A to Z folded to
+    lowercase; every other character is kept as it is (issue #29)."""
+    return s.strip(_ASCII_WS).translate(_ASCII_LOWER)
 
 
 def media_bytes(data: bytes, mime: str) -> Part:
-    return {"t": "media", "sha256": _sha(data), "mime": mime.strip().lower(), "src": "bytes"}
+    return {"t": "media", "sha256": _sha(data), "mime": ascii_token(mime), "src": "bytes"}
 
 
 def media_ref(ref: str, src: str, mime: str = "") -> Part:
-    return {"t": "media", "sha256": _sha(utf8(ref)), "mime": mime.strip().lower(), "src": src}
+    return {"t": "media", "sha256": _sha(utf8(ref)), "mime": ascii_token(mime), "src": src}
 
 
 def finish(canon: Canon, max_bytes: int) -> Canon | None:
@@ -125,7 +135,7 @@ def media_from_url(url: Any) -> Part:
         header, _, payload = url[5:].partition(",")
         meta = header.split(";")
         try:
-            if "base64" in (m.strip().lower() for m in meta[1:]):
+            if "base64" in (ascii_token(m) for m in meta[1:]):
                 data = b64decode(payload)
             else:
                 data = unquote_to_bytes(payload)
@@ -158,7 +168,12 @@ def opaque(p: Any, budget: Budget, type_: str | None = None) -> Part:
     markers are not part of it."""
     t = type_ if type_ is not None else (p.get("type") if isinstance(p, dict) else None)
     p = without_cache_control(p)
-    text = json_text(p, budget)
+    # Not charged to the budget: the canonical form holds only the hash, so
+    # the length of the JSON text is no lower bound of its size (issue #28).
+    try:
+        text = jsontext.dump(p)
+    except (jsontext.TooDeep, RecursionError) as e:
+        raise NoIds("JSON value nests too deep") from e
     return {"t": "opaque", "type": t if isinstance(t, str) else "", "sha256": _sha(utf8(text))}
 
 

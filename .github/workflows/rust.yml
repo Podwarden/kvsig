@@ -32,7 +32,7 @@ jobs:
       - run: cargo test
 
   conformance:
-    name: native backend, conformance runner (all 232 vectors) and differential test
+    name: native backend, conformance runner (all 318 vectors) and differential test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

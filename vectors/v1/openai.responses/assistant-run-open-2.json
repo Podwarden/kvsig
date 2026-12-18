@@ -1,0 +1,152 @@
+{
+  "id": "openai.responses/assistant-run-open-2",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "openai.responses",
+  "category": "basics",
+  "description": "The same with a second assistant item appended: the run is one message, so the last node id changes (#36).",
+  "input": {
+    "model": "m",
+    "input": [
+      {
+        "role": "user",
+        "content": "u"
+      },
+      {
+        "role": "assistant",
+        "content": "A"
+      },
+      {
+        "role": "assistant",
+        "content": "B"
+      }
+    ]
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "u"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "t": "text",
+              "v": "A"
+            },
+            {
+              "t": "text",
+              "v": "B"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOComRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmF1omRyb2xlaWFzc2lzdGFudGVwYXJ0c4KiYXRkdGV4dGF2YUGiYXRkdGV4dGF2YUI=",
+    "loose": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "u"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "t": "text",
+              "v": "A"
+            },
+            {
+              "t": "text",
+              "v": "B"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOComRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmF1omRyb2xlaWFzc2lzdGFudGVwYXJ0c4KiYXRkdGV4dGF2YUGiYXRkdGV4dGF2YUI=",
+    "keys": {
+      "0": {
+        "head": "00d8834118489ee8ca260d07a5049de776",
+        "sys": "00522fa71ad8593b94f64ea89784b931e7",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "00fb3710e5258a1928c37bf9c3bf911b56",
+          "00953352a9824de24a9f57a8c371214056"
+        ],
+        "nodes": [
+          "009ab0ecc5a75b313c90104324e0bc907b",
+          "009a65d64aee2be469468532061dd3eb9b"
+        ],
+        "loose_head": "0067e6f30fde75227843104da3ce9b3cd5",
+        "loose_sys": "00b7730351410e86aef84f91a7e148655b",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "004ce4600290c09bebf933990fb9895a55",
+          "00e0670853acef232e207d772abf07e7c1"
+        ],
+        "loose_nodes": [
+          "0035f73636ff0fe29ee67d5739329767ff",
+          "004fe1968b818ad67756e1e2b620ab1cdc"
+        ],
+        "conv": "00c445c34ba4939f6a4d61b0f9a8e14074"
+      },
+      "255": {
+        "head": "ffd5a0cbe918357c0d3dcbf44b2ea9019d",
+        "sys": "ffda361a7c7fa035d99d90582725a347cb",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ff30fb69dc2bfb6e7a922d0a1d6de16a86",
+          "ffa4c07baf7cfbc351bf90ac37f29e111c"
+        ],
+        "nodes": [
+          "ffd916c717f4ae69797c8b7c2e55b1baff",
+          "ffc0d030fe588533bb94fa83bed24c2851"
+        ],
+        "loose_head": "ffe7546a1d123f5224b9f94e8462a035a0",
+        "loose_sys": "ffca461561fd7aa254808883375d828b00",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "ffac9a03621bb191071c7d90b340bbe6c0",
+          "ff5daf900fef9575436731d902b4e71a32"
+        ],
+        "loose_nodes": [
+          "ff36599f3c56125b30b559a6aa183f4879",
+          "ffefa55165a24a151fa45ff80cef2eaa7a"
+        ],
+        "conv": "ff5baf2824903ed11d964e228235ef2e32"
+      }
+    }
+  },
+  "relations": [
+    {
+      "field": "head",
+      "other": "openai.responses/assistant-run-open-1",
+      "same": true
+    },
+    {
+      "field": "nodes",
+      "other": "openai.responses/assistant-run-open-1",
+      "same": false
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "id": "openai.chat/loose-lone-surrogates-around-block",
+  "spec": "kvsig/1",
+  "level": 2,
+  "dialect": "openai.chat",
+  "category": "loose",
+  "description": "Lone surrogates are repaired before loose/1 removes a block, so the halves are not joined (#35).",
+  "input": null,
+  "input_raw_b64": "eyJtb2RlbCI6Im0iLCJtZXNzYWdlcyI6W3sicm9sZSI6InVzZXIiLCJjb250ZW50IjoiXHVkODAwPHN5c3RlbS1yZW1pbmRlcj54PC9zeXN0ZW0tcmVtaW5kZXI+XHVkYzAwIn1dfQ==",
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "\ufffd<system-reminder>x</system-reminder>\ufffd"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdngq77+9PHN5c3RlbS1yZW1pbmRlcj54PC9zeXN0ZW0tcmVtaW5kZXI+77+9",
+    "loose": {
+      "head": [],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "\ufffd\ufffd"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgGV0b29sc4BobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmbvv73vv70=",
+    "keys": {
+      "0": {
+        "head": "00d8834118489ee8ca260d07a5049de776",
+        "sys": "00522fa71ad8593b94f64ea89784b931e7",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "000e00a7031500af2d873e0ba451fdfc4a"
+        ],
+        "nodes": [
+          "00482221ab9a2103777c3ab35f19c8b96f"
+        ],
+        "loose_head": "0067e6f30fde75227843104da3ce9b3cd5",
+        "loose_sys": "00b7730351410e86aef84f91a7e148655b",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "00593ae7ef09c638b4f3575ca2d08bc306"
+        ],
+        "loose_nodes": [
+          "00f5cad004ddf70f4893816ffe7229f637"
+        ],
+        "conv": "009ec2906293758361586552897bacab0c"
+      },
+      "255": {
+        "head": "ffd5a0cbe918357c0d3dcbf44b2ea9019d",
+        "sys": "ffda361a7c7fa035d99d90582725a347cb",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ffaab968e7330a033d3a042cb01c9a3c7f"
+        ],
+        "nodes": [
+          "ffed65f12d11af50cbb8c0827ea5e8a5ad"
+        ],
+        "loose_head": "ffe7546a1d123f5224b9f94e8462a035a0",
+        "loose_sys": "ffca461561fd7aa254808883375d828b00",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "ff05265d1fbb1e5f004141b8c0fc11bb0a"
+        ],
+        "loose_nodes": [
+          "ff0d7307ee111cf3be37302343b8b65406"
+        ],
+        "conv": "ff9ed494540d13974ca1258d2368982dcb"
+      }
+    }
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "id": "anthropic.messages/system-false-opaque",
+  "spec": "kvsig/1",
+  "level": 1,
+  "dialect": "anthropic.messages",
+  "category": "head",
+  "description": "system false is a head message with an opaque content part (#39).",
+  "input": {
+    "model": "m",
+    "max_tokens": 64,
+    "messages": [
+      {
+        "role": "user",
+        "content": "x"
+      }
+    ],
+    "system": false
+  },
+  "input_raw_b64": null,
+  "expect": {
+    "none": false,
+    "stateful": false,
+    "canonical": {
+      "head": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "t": "opaque",
+              "type": "content",
+              "sha256": {
+                "$hex": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+              }
+            }
+          ]
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "canonical_bytes_b64": "o2RoZWFkgaJkcm9sZWZzeXN0ZW1lcGFydHOBo2F0Zm9wYXF1ZWR0eXBlZ2NvbnRlbnRmc2hhMjU2WCD8vPFlkI3Rip5J9/8ngQF2246fY7Q1IhN0FmQkUiT4qmV0b29sc4BobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmF4",
+    "loose": {
+      "head": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "t": "opaque",
+              "type": "content",
+              "sha256": {
+                "$hex": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+              }
+            }
+          ]
+        }
+      ],
+      "tools": [],
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "t": "text",
+              "v": "x"
+            }
+          ]
+        }
+      ]
+    },
+    "loose_bytes_b64": "o2RoZWFkgaJkcm9sZWZzeXN0ZW1lcGFydHOBo2F0Zm9wYXF1ZWR0eXBlZ2NvbnRlbnRmc2hhMjU2WCD8vPFlkI3Rip5J9/8ngQF2246fY7Q1IhN0FmQkUiT4qmV0b29sc4BobWVzc2FnZXOBomRyb2xlZHVzZXJlcGFydHOBomF0ZHRleHRhdmF4",
+    "keys": {
+      "0": {
+        "head": "00585b58b3784500efb33f140ad018dca0",
+        "sys": "002dc59fcf1ef62555fe398903428b3e19",
+        "tools": "00b8123629140a8d40193af6ddfacf40e2",
+        "msgs": [
+          "007c8c737f405786677c38d5843e180253"
+        ],
+        "nodes": [
+          "002c2bc8bde9aaa371d55f4fe0cf3238d8"
+        ],
+        "loose_head": "005216daae3513da7f1551b42cb11c8042",
+        "loose_sys": "00c649a507a4b3f7d32ea91768c2e16c9f",
+        "loose_tools": "0013873c033a9cdeb0443ce650abc1889c",
+        "loose_msgs": [
+          "0038724d3e1d06403cfd2f7dff4c3c34d4"
+        ],
+        "loose_nodes": [
+          "000cfeb3ae56849528eee44b71df3b49c1"
+        ],
+        "conv": "00334ad0738ebce5133409bcea967c9f87"
+      },
+      "255": {
+        "head": "ff762f209d80a5c5bd694a588ca92d1c78",
+        "sys": "ff174b0922891f0b1f47d30b7fb6ed67f6",
+        "tools": "ff16e617a3559d24138bbed6f9caa145bc",
+        "msgs": [
+          "ff61089863938678d658fc081f63e1bfd7"
+        ],
+        "nodes": [
+          "ffbf02d1554c72199bc12e02be89f92f43"
+        ],
+        "loose_head": "ff2ca81f48f538fb2bcd3d2b423b61d4c8",
+        "loose_sys": "ff9f88e0ad7286fc052e6cdaa0d505eb6a",
+        "loose_tools": "ff9b185ea736f2560aeb33981ada6d8954",
+        "loose_msgs": [
+          "ff482a652b22c65790bf8ec2d6c87c47ec"
+        ],
+        "loose_nodes": [
+          "ffc9daf1b4ba2c6de09b88a6c88503d906"
+        ],
+        "conv": "ff7f3d3886d9eb6cd495c96254ed2398c5"
+      }
+    }
+  }
+}
