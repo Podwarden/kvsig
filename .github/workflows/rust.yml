@@ -31,6 +31,54 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
 
+  core-aws-lc-fips:
+    name: kvsig-core with the aws-lc-fips backend (AWS-LC FIPS module); all vectors
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      # The FIPS module's build needs CMake, Go and a C compiler; the runner has
+      # CMake and a C compiler, setup-go provides Go.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: aws-lc-fips
+      - run: cmake --version && go version && cc --version
+      - run: cargo clippy -p kvsig-core --all-targets --no-default-features --features aws-lc-fips -- -D warnings
+      - run: cargo test -p kvsig-core --no-default-features --features aws-lc-fips
+      - name: kvsig-native forwards the feature
+        run: cargo clippy -p kvsig-native --no-default-features --features aws-lc-fips -- -D warnings
+      - name: Both backends on (aws-lc-fips takes priority); sha2 and AWS-LC compared in one binary
+        run: |
+          cargo clippy --workspace --all-targets --all-features -- -D warnings
+          cargo test -p kvsig-core --all-features
+      - name: Neither sha2 nor the non-FIPS aws-lc-sys is in the dependency graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          for p in kvsig-core kvsig-native; do
+            names=$(cargo tree -p "$p" -e normal --target all --no-default-features --features aws-lc-fips \
+              --prefix none -f '{p}' | awk '{print $1}' | sort -u)
+            printf '%s\n' "$names" | grep -qx aws-lc-fips-sys || { echo "$p: aws-lc-fips-sys missing" >&2; exit 1; }
+            for bad in sha2 aws-lc-sys; do
+              if printf '%s\n' "$names" | grep -qx "$bad"; then
+                echo "$p: $bad is a dependency under aws-lc-fips" >&2
+                exit 1
+              fi
+            done
+          done
+
   conformance:
     name: native backend, conformance runner (all 318 vectors) and differential test
     runs-on: ubuntu-latest

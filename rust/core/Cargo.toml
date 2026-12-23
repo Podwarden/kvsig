@@ -8,15 +8,26 @@ authors.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
+[features]
+default = ["sha2-backend"]
+# SHA-256 and HMAC-SHA-256 from the pure-Rust `sha2` crate (src/crypto.rs).
+sha2-backend = ["dep:sha2"]
+# SHA-256 and HMAC-SHA-256 from aws-lc-rs on the AWS-LC FIPS module instead. It takes
+# priority over sha2-backend when both are on; with `default-features = false`, `sha2` is
+# not a dependency at all. Building the module needs CMake, Go and a C compiler (see
+# rust/README.md).
+aws-lc-fips = ["dep:aws-lc-rs"]
+
 [dependencies]
-sha2 = "0.10"
+sha2 = { version = "0.10", optional = true }
 smallvec = "1"
+aws-lc-rs = { version = "1.19", default-features = false, features = ["fips"], optional = true }
 
 # On aarch64 the pure-Rust SHA-256 does not use the CPU's SHA-2 instructions
 # everywhere (macOS in particular); the assembly backend does (about 6x faster).
 # sha2-asm does not build with MSVC.
 [target.'cfg(all(target_arch = "aarch64", not(target_env = "msvc")))'.dependencies]
-sha2 = { version = "0.10", features = ["asm"] }
+sha2 = { version = "0.10", features = ["asm"], optional = true }
 
 [dev-dependencies]
 serde_json = { version = "1", features = ["preserve_order", "unbounded_depth"] }

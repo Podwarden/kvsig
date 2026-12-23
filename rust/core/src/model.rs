@@ -1,8 +1,7 @@
 //! The canonical data model (decision 0002) and the helpers shared by dialects.
 
-use sha2::{Digest, Sha256};
-
 use crate::cbor::{encode, encode_head_payload, K, V};
+pub use crate::crypto::sha256;
 use crate::json::{self, Json, ParseFail};
 use crate::text::Text;
 use crate::Error;
@@ -102,12 +101,6 @@ pub fn message(role: Text, name: Option<Text>, parts: Vec<V>) -> V {
     }
     m.push((K::St("parts"), V::List(parts)));
     V::Map(m)
-}
-
-pub fn sha256(data: &[u8]) -> [u8; 32] {
-    let mut h = Sha256::new();
-    h.update(data);
-    h.finalize().into()
 }
 
 pub fn json_text(v: &Json, budget: &mut Budget) -> Result<String, Error> {

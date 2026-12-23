@@ -1,8 +1,11 @@
 //! kvsig/1 core: the canonical form of an LLM chat request, the loose profile,
-//! deterministic CBOR and keyed ids. Pure Rust, no Python. The `kvsig-native`
+//! deterministic CBOR and keyed ids. Pure Rust, no Python. SHA-256 and
+//! HMAC-SHA-256 come from `sha2` (the default) or, with the feature `aws-lc-fips`,
+//! from the AWS-LC FIPS module (see [`crypto`]). The `kvsig-native`
 //! crate binds it to the `kvsig` Python package.
 
 pub mod cbor;
+pub mod crypto;
 pub mod dialects;
 pub mod ids;
 pub mod json;
