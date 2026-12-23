@@ -129,7 +129,7 @@ published wheels use the default.
 Speed: on an x86_64 Linux build machine, `examples/bench.rs` measured
 `ids_of` (cold, with the loose forms) at about 1.08 ms with `sha2` and 1.23 ms
 with `aws-lc-fips` for the 460-message request, and about 35 us against
-38 us for a 4-message one. The figures in Performance below are for
+36 to 44 us (run to run) for a 4-message one. The figures in Performance below are for
 `sha2-backend`.
 
 ```bash

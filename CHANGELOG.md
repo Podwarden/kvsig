@@ -31,7 +31,8 @@ unchanged); the wheels are built as before.
   `BACKEND`). `model::sha256` stays.
 - `kvsig-native` forwards both features; its default is `sha2-backend`.
 - Speed with `aws-lc-fips`: `ids_of` about 14 percent slower on a large request
-  on x86_64 Linux, up to about 10 percent on a small one.
+  on x86_64 Linux, up to about 25 percent on a small one
+  (35 us against 36 to 44 us).
 
 ## 0.2.2 (2026-12-18)
 
