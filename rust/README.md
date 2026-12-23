@@ -96,30 +96,45 @@ portable code on macOS).
 ## Hash backends (cargo features of kvsig-core)
 
 `kvsig-core` computes SHA-256 and HMAC-SHA-256 (`core/src/crypto.rs`) with
-one of two backends. Exactly one must be enabled; both, or neither, is a
-compile error. The ids are byte-identical: the test suite and all vectors run
-under both.
+one of two backends. The ids are byte-identical: the test suite and all
+vectors run under each, and with both features on a test compares the two
+implementations directly. Enabling neither is a compile error.
 
 | feature | |
 |---|---|
-| `sha2-backend` (default) | the pure-Rust `sha2` crate (with its `asm` backend on aarch64, not MSVC). No build-time requirements; the published wheels use it. |
-| `aws-lc-fips` | `aws-lc-rs` with its `fips` feature: every hash and MAC goes through the AWS-LC FIPS module (`aws_lc_rs::digest::SHA256`, `aws_lc_rs::hmac::HMAC_SHA256`). `sha2` is then not in the dependency graph. |
+| `sha2-backend` (default) | the pure-Rust `sha2` crate (with its `asm` backend on aarch64, not MSVC). No build-time requirements; the published wheels use it. Never panics. |
+| `aws-lc-fips` | `aws-lc-rs` (1.19 or newer in the 1.x line) with its `fips` feature: every hash and MAC goes through the AWS-LC FIPS module (`aws_lc_rs::digest::SHA256`, `aws_lc_rs::hmac::HMAC_SHA256`). `KeyMat::new`, `KeyMat::hasher` and `Hasher::id` then panic only if AWS-LC itself fails (in practice, allocation failure); a failed power-on self-test of the module aborts the process. |
+
+`aws-lc-fips` takes priority. If another crate in the build enables
+kvsig-core's defaults (or you build with `--all-features`), both features are
+on and every hash still goes through AWS-LC; `sha2` is compiled but never
+called. To keep `sha2` out of the dependency graph, depend with
+`default-features = false`:
 
 ```toml
-kvsig-core = { git = "https://github.com/Podwarden/kvsig", default-features = false, features = ["aws-lc-fips"] }
+kvsig-core = { git = "https://github.com/Podwarden/kvsig", tag = "kvsig-native-v0.1.2", default-features = false, features = ["aws-lc-fips"] }
 ```
 
+`kvsig_core::crypto::BACKEND` is `"aws-lc-fips"` or `"sha2"`; a consumer that
+needs FIPS can assert on it in a test or at start-up.
+
 Building `aws-lc-fips` compiles the FIPS module from source (`aws-lc-fips-sys`),
-which needs CMake, Go and a C compiler at build time; see the aws-lc-rs
-documentation for the supported platforms. No other crate in the build may
-enable kvsig-core's default features, or the two backends collide. The
-requirement is `aws-lc-rs` 1.19 or newer in the 1.x line, so a project that
-already uses `aws-lc-rs` with `fips` builds one copy of the module. `kvsig-native`
+which needs CMake, Go and a C compiler at build time. On targets without
+pregenerated bindings it also runs bindgen, which needs libclang; see the
+aws-lc-rs platform table. With aws-lc-rs 1.x a project that already uses
+`aws-lc-rs` with `fips` builds one copy of the module. `kvsig-native`
 forwards both features (`--no-default-features --features aws-lc-fips`); the
 published wheels use the default.
 
+Speed: on an x86_64 Linux build machine, `examples/bench.rs` measured
+`ids_of` (cold, with the loose forms) at about 1.08 ms with `sha2` and 1.23 ms
+with `aws-lc-fips` for the 460-message request, and about 35 us against
+38 us for a 4-message one. The figures in Performance below are for
+`sha2-backend`.
+
 ```bash
 cargo test -p kvsig-core --no-default-features --features aws-lc-fips   # in rust/
+cargo test -p kvsig-core --all-features                                 # both: differential test
 ```
 
 ## Layout
