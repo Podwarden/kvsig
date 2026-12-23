@@ -59,15 +59,15 @@ dev = [
 
 [[package]]
 name = "kvsig-native"
-version = "0.1.1"
+version = "0.1.2"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/ef/11/e571adf87f6ec3454d683862f3db86c802edb93d404d2b8b572b34c66d65/kvsig_native-0.1.1.tar.gz", hash = "sha256:1fea51eb7fb54cfba3240c0072b2e79199cb799f7f48511d3b973806993a65f7", size = 51505, upload-time = "2026-12-18T01:22:11.791Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8f/47/491415b12ba3a0f7be099c3264732b5b0a16f1ef90b881ceb0c94fc30d6c/kvsig_native-0.1.2.tar.gz", hash = "sha256:5fce77156e2866aeb6ae9255e70d97cd93cc20f508ebcdb15bc7275005d19d8e", size = 60789, upload-time = "2026-12-23T07:34:30.332Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/54/f7/27b31055dfadfea9047ca7c2b98e3acfdea4785b8da5b0a589df88e66c19/kvsig_native-0.1.1-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:f7114d76b12b58cb42df171eb0ecb4f7d8195a00078fcb22968716064bc68a0c", size = 446901, upload-time = "2026-12-18T01:22:05.058Z" },
-    { url = "https://files.pythonhosted.org/packages/34/8a/4280a151a9cc9a2c584a06c198cb504cb1502c8fe1b73ee2a921e861b827/kvsig_native-0.1.1-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:78a69ed905a52c27aacadb3a5da807cd158b76981dbb99438dd91b4e5fedec0b", size = 421009, upload-time = "2026-12-18T01:22:06.389Z" },
-    { url = "https://files.pythonhosted.org/packages/ab/7a/2503314685b8708c992d372f784f9309b87aed68d7b7a14e559c8225b04a/kvsig_native-0.1.1-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:8d84280c300b7a0ec618de0446a02e276269d1e7589a7a200b383c07d31827e9", size = 446706, upload-time = "2026-12-18T01:22:07.717Z" },
-    { url = "https://files.pythonhosted.org/packages/92/be/3bd3349879709997b077f336e6398bd54e033768365245a9e7c73fba6d6f/kvsig_native-0.1.1-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:ef7f1b82068c0c3846ac1500142e5dd515ddceb6f4e3ca80bdd53d5b3ec89a8c", size = 465712, upload-time = "2026-12-18T01:22:09.253Z" },
-    { url = "https://files.pythonhosted.org/packages/73/04/fa8f6a9b53c90ab4684fa73e227d29d64f09ca8f8a010afe41590e366007/kvsig_native-0.1.1-cp310-abi3-win_amd64.whl", hash = "sha256:40fc253cfdf5719355fe8e3a8d6bae32f4ed2fcfb51b0390dfd6796e6f948929", size = 393353, upload-time = "2026-12-18T01:22:10.602Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/14/156df8e461590b8ed8a3ff9eb17f299c7da162a04198f18f55271f386aa4/kvsig_native-0.1.2-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:0b6e5324edeb4593b43f0c6810c3d2230a4b9f302cda91f70c77e680ecec19f8", size = 448734, upload-time = "2026-12-23T07:34:23.704Z" },
+    { url = "https://files.pythonhosted.org/packages/7d/06/4c8347b91f5c0efe71c7344956d67b8a6d85f184b7c454afc8949973ad2e/kvsig_native-0.1.2-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:c48e2b326de0f25ba092974674651d9b2612bfd8a1d6491e918f5c299a89b510", size = 422634, upload-time = "2026-12-23T07:34:25.047Z" },
+    { url = "https://files.pythonhosted.org/packages/95/16/f31608ce06bcc333bf4c60d278620658a93952b3a6508cb49037d54fac0a/kvsig_native-0.1.2-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:a040b2070d5cff99f115ad358fe425faa75c13d07b16b2bf4a3aceb33cf3abb5", size = 448306, upload-time = "2026-12-23T07:34:26.345Z" },
+    { url = "https://files.pythonhosted.org/packages/55/fc/9a019ecb850d50c30548ebbe6fda8ede69ed089e1e784e6a62c7596da5d4/kvsig_native-0.1.2-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:e6a8aa29bc3de8d345e2057ad25b10f078c7a8821fa27a96796eed87defcee39", size = 467607, upload-time = "2026-12-23T07:34:27.678Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/75/2c4125bf3f6f2d46e6b52db47f2a43c14a0c5c5b83578504f839d77d0f97/kvsig_native-0.1.2-cp310-abi3-win_amd64.whl", hash = "sha256:3b2bacdee6a9efb826c8a2ed6cfc4d333e41d81d96b7f318985ea60b35cb3097", size = 394976, upload-time = "2026-12-23T07:34:29.092Z" },
 ]
 
 [[package]]
