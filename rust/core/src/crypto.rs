@@ -1,6 +1,6 @@
 //! SHA-256 and HMAC-SHA-256 ([RFC6234], [RFC2104]) for the rest of the crate.
 //!
-//! Two backends give the same bytes; exactly one must be enabled:
+//! Two backends give the same bytes:
 //!
 //! - `sha2-backend` (the default): the pure-Rust `sha2` crate, with its `asm`
 //!   backend on aarch64 (not MSVC). HMAC is built on it here, by the RFC 2104
@@ -8,24 +8,38 @@
 //!   zero-padded to 64 bytes and XORed with the inner and outer pads.
 //! - `aws-lc-fips`: `aws-lc-rs` built on the AWS-LC FIPS module
 //!   (`aws_lc_rs::digest::SHA256`, `aws_lc_rs::hmac::HMAC_SHA256`), so every
-//!   hash and MAC of this crate runs inside the module. `sha2` is then not a
-//!   dependency at all.
-
-#[cfg(all(feature = "sha2-backend", feature = "aws-lc-fips"))]
-compile_error!(
-    "kvsig-core: the features `sha2-backend` and `aws-lc-fips` are both enabled; enable exactly \
-     one. For the FIPS backend depend on kvsig-core with `default-features = false, features = \
-     [\"aws-lc-fips\"]`, and check that no other crate in the build enables kvsig-core's default \
-     features."
-);
+//!   hash and MAC of this crate runs inside the module.
+//!
+//! `aws-lc-fips` takes priority: when both features are on (another crate in
+//! the build uses kvsig-core's defaults, or `--all-features`), every hash and
+//! MAC still goes through AWS-LC, and the `sha2` code is compiled but never
+//! called. To keep `sha2` out of the dependency graph as well, depend with
+//! `default-features = false, features = ["aws-lc-fips"]`. [`BACKEND`] names the
+//! backend in use. Enabling neither is a compile error.
+//!
+//! Panics: the `sha2` backend never panics. With `aws-lc-fips`,
+//! [`HmacSha256::new`] and cloning an [`HmacSha256`] panic if AWS-LC itself
+//! fails (`HMAC_Init_ex`, `HMAC_CTX_copy_ex`; in practice only on allocation
+//! failure), and a failed power-on self-test of the FIPS module aborts the
+//! process. Through them, so can `KeyMat::new`, `KeyMat::hasher` and
+//! `Hasher::id`.
 
 #[cfg(not(any(feature = "sha2-backend", feature = "aws-lc-fips")))]
 compile_error!(
     "kvsig-core: no hash backend; enable the feature `sha2-backend` (the default) or `aws-lc-fips`."
 );
 
+/// The backend this build hashes with: `"aws-lc-fips"` or `"sha2"`. A consumer
+/// that needs FIPS can assert on it in a test or at start-up.
+pub const BACKEND: &str = if cfg!(feature = "aws-lc-fips") {
+    "aws-lc-fips"
+} else {
+    "sha2"
+};
+
 #[cfg(feature = "sha2-backend")]
-mod imp {
+#[cfg_attr(feature = "aws-lc-fips", allow(dead_code))]
+mod sha2_imp {
     use sha2::Digest;
 
     /// A streaming SHA-256.
@@ -86,8 +100,8 @@ mod imp {
     }
 }
 
-#[cfg(all(feature = "aws-lc-fips", not(feature = "sha2-backend")))]
-mod imp {
+#[cfg(feature = "aws-lc-fips")]
+mod aws_imp {
     use aws_lc_rs::{digest, hmac};
 
     /// A streaming SHA-256.
@@ -134,7 +148,10 @@ mod imp {
     }
 }
 
-pub use imp::{HmacSha256, Sha256};
+#[cfg(feature = "aws-lc-fips")]
+pub use aws_imp::{HmacSha256, Sha256};
+#[cfg(all(feature = "sha2-backend", not(feature = "aws-lc-fips")))]
+pub use sha2_imp::{HmacSha256, Sha256};
 
 impl Default for Sha256 {
     fn default() -> Sha256 {
@@ -248,32 +265,116 @@ mod tests {
         }
     }
 
-    /// Key lengths around the block size: 64 bytes is used as is, 65 is hashed.
+    /// Key lengths around the block size: up to 64 bytes the key is used as is,
+    /// from 65 it is hashed first. The expected values are fixed (computed with
+    /// Python's `hmac.new(key, msg, "sha256")`), so both backends check against
+    /// the same constants.
     #[test]
     fn hmac_block_edges() {
-        // independent RFC 2104 reference built only on this module's SHA-256
-        fn reference(key: &[u8], data: &[u8]) -> Vec<u8> {
-            let mut k0 = [0u8; 64];
-            if key.len() > 64 {
-                k0[..32].copy_from_slice(&sha256(key));
-            } else {
-                k0[..key.len()].copy_from_slice(key);
-            }
-            let mut i = Sha256::new();
-            i.update(&k0.map(|x| x ^ 0x36));
-            i.update(data);
-            let mut o = Sha256::new();
-            o.update(&k0.map(|x| x ^ 0x5c));
-            o.update(&i.finish());
-            o.finish().to_vec()
-        }
-        for n in [0usize, 1, 31, 32, 33, 63, 64, 65, 100, 200] {
+        let cases: [(usize, &str); 10] = [
+            (
+                0,
+                "8b467e155aaac8cacacd3ea59abd961cc5421c14cc6e7af287c20eba5bcfd412",
+            ),
+            (
+                1,
+                "343379343146d620b374a124655961f40f3a344d762f11c7fb4cae299e948830",
+            ),
+            (
+                31,
+                "11e1da43062661d1215b4e6258b25aafd8daba27552a855e776c37acd36d188e",
+            ),
+            (
+                32,
+                "02245ff6010559f4beac14f2331d0efe00981f6846ad6e47b9d8df0a2942be46",
+            ),
+            (
+                33,
+                "f8e87071590f6018766e48ca431cdd1089b1c3d4c3b4ae3a86922e129cd1aa06",
+            ),
+            (
+                63,
+                "3a98b3d3e73807a92566ac7ed9909e2a7178b3ed3379b353cf48ab48a2e1983a",
+            ),
+            (
+                64,
+                "aad3cc4152170f4541b82faadbf7c870c5c1e0be26e9ea02970dceb3549642ab",
+            ),
+            (
+                65,
+                "0ff723465e58f2579fb0b747dd7aa1e0870c5b9ddc0930d449af0924115fbdbd",
+            ),
+            (
+                100,
+                "96fe663c854cbe44de1fcb5c9d832806d077208c9f49d21d7869a3542b7f53fa",
+            ),
+            (
+                200,
+                "b189b6ec5f3541aeaa099f3c44cae399f4b0aea55b6af54fdc50d78108d3c81d",
+            ),
+        ];
+        for (n, want) in cases {
             let key: Vec<u8> = (0..n).map(|i| (i * 7 + 3) as u8).collect();
             assert_eq!(
                 mac(&key, &[b"kvsig/1\0msg\0\0", b"x"]),
-                reference(&key, b"kvsig/1\0msg\0\0x"),
+                unhex(want),
                 "key length {n}"
             );
+        }
+    }
+
+    #[test]
+    fn backend_name() {
+        let want = if cfg!(feature = "aws-lc-fips") {
+            "aws-lc-fips"
+        } else {
+            "sha2"
+        };
+        assert_eq!(BACKEND, want);
+    }
+
+    /// With both features on, both implementations are in one binary: compare
+    /// them directly over many key lengths, messages, split points and clones.
+    #[cfg(all(feature = "sha2-backend", feature = "aws-lc-fips"))]
+    #[test]
+    fn sha2_and_aws_lc_agree() {
+        use super::{aws_imp, sha2_imp};
+        let mut x: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        for klen in 0..=200usize {
+            let key: Vec<u8> = (0..klen).map(|_| next() as u8).collect();
+            let mlen = (next() % 700) as usize;
+            let msg: Vec<u8> = (0..mlen).map(|_| next() as u8).collect();
+            let cut = (next() as usize) % (mlen + 1);
+            let (a, b) = msg.split_at(cut);
+
+            let mut s = sha2_imp::HmacSha256::new(&key);
+            let mut w = aws_imp::HmacSha256::new(&key);
+            s.update(a);
+            w.update(a);
+            let mut s2 = s.clone();
+            let mut w2 = w.clone();
+            s.update(b);
+            w.update(b);
+            let r = s.finish();
+            assert_eq!(r, w.finish(), "hmac, key length {klen}");
+            s2.update(b);
+            w2.update(b);
+            assert_eq!(s2.finish(), r);
+            assert_eq!(w2.finish(), r);
+
+            let mut s = sha2_imp::Sha256::new();
+            let mut w = aws_imp::Sha256::new();
+            s.update(a);
+            w.update(a);
+            s.update(b);
+            w.update(b);
+            assert_eq!(s.finish(), w.finish(), "sha256, length {mlen}");
         }
     }
 }

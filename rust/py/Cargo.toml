@@ -15,7 +15,7 @@ crate-type = ["cdylib"]
 
 [features]
 default = ["sha2-backend"]
-# Pass-throughs to kvsig-core's hash backends (exactly one). The wheels use the default.
+# Pass-throughs to kvsig-core's hash backends (aws-lc-fips takes priority). The wheels use the default.
 sha2-backend = ["kvsig-core/sha2-backend"]
 aws-lc-fips = ["kvsig-core/aws-lc-fips"]
 
