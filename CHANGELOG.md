@@ -5,19 +5,33 @@ The library follows SemVer; spec versions are labelled `kvsig/N`.
 
 ## Unreleased
 
-- `kvsig-core`: an opt-in hash backend, the cargo feature `aws-lc-fips`. With
-  `default-features = false, features = ["aws-lc-fips"]`, every SHA-256 and HMAC-SHA-256 of the
-  crate runs in the AWS-LC FIPS module through `aws-lc-rs` (for LM Warden's FIPS mode), and `sha2`
-  is not a dependency. The default (`sha2-backend`) is unchanged, and so are the wheels and the JS
-  package. Ids are byte-identical under both backends (all vectors, and RFC 4231 for the HMAC).
-  The FIPS build needs CMake, Go and a C compiler. `kvsig-native` forwards the feature. Enabling
-  both backends, or neither, is a compile error. `kvsig_core::crypto` is new public API (the
-  streaming `Sha256` and `HmacSha256`); `model::sha256` stays.
 - `tools/replay`: kvsig-replay, which compares kvsig's reusable prefix with the cached tokens a
   provider reported, call by call, from recorded requests. Missing values are UNKNOWN, never 0.
   Not part of the specification and not in the packages.
 - `data/lmwarden-demo-2026-11-22`: 1,216 calls of a synthetic agent run with kvsig ids (renumbered)
   next to a vLLM engine's cached tokens.
+
+## kvsig-native 0.1.2 (2026-12-22)
+
+`kvsig-native` 0.1.2 and its Rust core: an opt-in FIPS hash backend. No change
+to ids, canonical bytes or the Python interface (native interface version
+unchanged); the wheels are built as before.
+
+- `kvsig-core`: the cargo feature `aws-lc-fips`. Every SHA-256 and HMAC-SHA-256
+  of the crate then runs in the AWS-LC FIPS module through `aws-lc-rs` 1.19 or
+  newer (for LM Warden's FIPS mode). The default backend, `sha2-backend`, is
+  unchanged. `aws-lc-fips` takes priority when both are on; with
+  `default-features = false`, `sha2` is not a dependency at all. Neither
+  backend is a compile error. The build needs CMake, Go and a C compiler
+  (libclang too, on targets without pregenerated bindings).
+- Ids are byte-identical under both backends: all vectors, RFC 4231, fixed
+  values at the block-size edges, and a test comparing the two implementations
+  in one binary.
+- New public API: `kvsig_core::crypto` (`Sha256`, `HmacSha256`, `sha256` and
+  `BACKEND`). `model::sha256` stays.
+- `kvsig-native` forwards both features; its default is `sha2-backend`.
+- Speed with `aws-lc-fips`: `ids_of` about 14 percent slower on a large request
+  on x86_64 Linux, up to about 10 percent on a small one.
 
 ## 0.2.2 (2026-12-18)
 
