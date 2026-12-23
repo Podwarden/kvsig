@@ -93,9 +93,38 @@ On aarch64 (except MSVC) the crate uses the `asm` backend of `sha2`, which
 uses the CPU SHA-2 instructions (about 6 times faster hashing than the
 portable code on macOS).
 
+## Hash backends (cargo features of kvsig-core)
+
+`kvsig-core` computes SHA-256 and HMAC-SHA-256 (`core/src/crypto.rs`) with
+one of two backends. Exactly one must be enabled; both, or neither, is a
+compile error. The ids are byte-identical: the test suite and all vectors run
+under both.
+
+| feature | |
+|---|---|
+| `sha2-backend` (default) | the pure-Rust `sha2` crate (with its `asm` backend on aarch64, not MSVC). No build-time requirements; the published wheels use it. |
+| `aws-lc-fips` | `aws-lc-rs` with its `fips` feature: every hash and MAC goes through the AWS-LC FIPS module (`aws_lc_rs::digest::SHA256`, `aws_lc_rs::hmac::HMAC_SHA256`). `sha2` is then not in the dependency graph. |
+
+```toml
+kvsig-core = { git = "https://github.com/Podwarden/kvsig", default-features = false, features = ["aws-lc-fips"] }
+```
+
+Building `aws-lc-fips` compiles the FIPS module from source (`aws-lc-fips-sys`),
+which needs CMake, Go and a C compiler at build time; see the aws-lc-rs
+documentation for the supported platforms. No other crate in the build may
+enable kvsig-core's default features, or the two backends collide. The
+requirement is `aws-lc-rs` 1.19 or newer in the 1.x line, so a project that
+already uses `aws-lc-rs` with `fips` builds one copy of the module. `kvsig-native`
+forwards both features (`--no-default-features --features aws-lc-fips`); the
+published wheels use the default.
+
+```bash
+cargo test -p kvsig-core --no-default-features --features aws-lc-fips   # in rust/
+```
+
 ## Layout
 
-`core/src`: `text.rs` (Python strings, WTF-8), `json.rs` (canonical JSON text
+`core/src`: `crypto.rs` (SHA-256, HMAC-SHA-256), `text.rs` (Python strings, WTF-8), `json.rs` (canonical JSON text
 and a `json.loads`-equivalent parser), `cbor.rs`, `model.rs`, `dialects/`,
 `loose.rs`, `ids.rs`. `core/tests/vectors.rs` runs all 318 vectors in pure
 Rust. `py/src/lib.rs` is the PyO3 module. The Python side is

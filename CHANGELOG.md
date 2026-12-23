@@ -5,6 +5,14 @@ The library follows SemVer; spec versions are labelled `kvsig/N`.
 
 ## Unreleased
 
+- `kvsig-core`: an opt-in hash backend, the cargo feature `aws-lc-fips`. With
+  `default-features = false, features = ["aws-lc-fips"]`, every SHA-256 and HMAC-SHA-256 of the
+  crate runs in the AWS-LC FIPS module through `aws-lc-rs` (for LM Warden's FIPS mode), and `sha2`
+  is not a dependency. The default (`sha2-backend`) is unchanged, and so are the wheels and the JS
+  package. Ids are byte-identical under both backends (all vectors, and RFC 4231 for the HMAC).
+  The FIPS build needs CMake, Go and a C compiler. `kvsig-native` forwards the feature. Enabling
+  both backends, or neither, is a compile error. `kvsig_core::crypto` is new public API (the
+  streaming `Sha256` and `HmacSha256`); `model::sha256` stays.
 - `tools/replay`: kvsig-replay, which compares kvsig's reusable prefix with the cached tokens a
   provider reported, call by call, from recorded requests. Missing values are UNKNOWN, never 0.
   Not part of the specification and not in the packages.
