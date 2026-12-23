@@ -13,6 +13,12 @@ publish = false
 name = "kvsig_native"
 crate-type = ["cdylib"]
 
+[features]
+default = ["sha2-backend"]
+# Pass-throughs to kvsig-core's hash backends (exactly one). The wheels use the default.
+sha2-backend = ["kvsig-core/sha2-backend"]
+aws-lc-fips = ["kvsig-core/aws-lc-fips"]
+
 [dependencies]
-kvsig-core = { path = "../core" }
+kvsig-core = { path = "../core", default-features = false }
 pyo3 = { version = "0.23", features = ["abi3-py310", "extension-module"] }
