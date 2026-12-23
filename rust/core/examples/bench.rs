@@ -77,11 +77,11 @@ fn main() {
         t_begin += t.elapsed().as_secs_f64();
         let _ = p;
         let t = Instant::now();
-        let mut h = <sha2::Sha256 as sha2::Digest>::new();
+        let mut h = kvsig_core::crypto::Sha256::new();
         for e in &encs {
-            sha2::Digest::update(&mut h, e);
+            h.update(e);
         }
-        let _ = sha2::Digest::finalize(h);
+        let _ = h.finish();
         t_raw += t.elapsed().as_secs_f64();
         let t = Instant::now();
         let _ = ids_of(&c, &key, b"", Some(IdCache::new(65536)), profile.clone()).unwrap();

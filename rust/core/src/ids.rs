@@ -6,12 +6,11 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use sha2::{Digest, Sha256};
 use smallvec::SmallVec;
 
 use crate::cbor::{encode, encode_head_payload, encode_map1, encode_map_one, K, V};
+use crate::crypto::HmacSha256;
 use crate::loose::{encode_loose_message, loose_head, loose_message, Profile};
-use crate::model::sha256;
 use crate::Error;
 
 pub const SPEC_LABEL: &str = "kvsig/1";
@@ -174,36 +173,19 @@ impl IdCache {
 
 // ------------------------------------------------------------------- hmac
 
-/// HMAC-SHA-256 with the key pads absorbed once; cloning a hasher is cheap.
+/// HMAC-SHA-256 under one deployment key, with the key pads absorbed once;
+/// cloning a hasher is cheap.
 #[derive(Clone)]
 pub struct KeyMat {
     pub epoch: u8,
-    inner: Sha256,
-    outer: Sha256,
+    mac: HmacSha256,
 }
 
 impl KeyMat {
     pub fn new(epoch: u8, secret: &[u8]) -> KeyMat {
-        let mut k0 = [0u8; 64];
-        if secret.len() > 64 {
-            k0[..32].copy_from_slice(&sha256(secret));
-        } else {
-            k0[..secret.len()].copy_from_slice(secret);
-        }
-        let mut ipad = [0u8; 64];
-        let mut opad = [0u8; 64];
-        for i in 0..64 {
-            ipad[i] = k0[i] ^ 0x36;
-            opad[i] = k0[i] ^ 0x5c;
-        }
-        let mut inner = Sha256::new();
-        inner.update(ipad);
-        let mut outer = Sha256::new();
-        outer.update(opad);
         KeyMat {
             epoch,
-            inner,
-            outer,
+            mac: HmacSha256::new(secret),
         }
     }
 
@@ -212,40 +194,35 @@ impl KeyMat {
         if scope.len() > 255 {
             return Err(Error::Value("scope longer than 255 bytes".into()));
         }
-        let mut inner = self.inner.clone();
-        inner.update(SPEC_LABEL.as_bytes());
-        inner.update([0u8]);
-        inner.update(label);
-        inner.update([0u8]);
-        inner.update([scope.len() as u8]);
-        inner.update(scope);
+        let mut mac = self.mac.clone();
+        mac.update(SPEC_LABEL.as_bytes());
+        mac.update(&[0u8]);
+        mac.update(label);
+        mac.update(&[0u8]);
+        mac.update(&[scope.len() as u8]);
+        mac.update(scope);
         Ok(Hasher {
             epoch: self.epoch,
-            inner,
-            outer: self.outer.clone(),
+            mac,
         })
     }
 }
 
 pub struct Hasher {
     epoch: u8,
-    inner: Sha256,
-    outer: Sha256,
+    mac: HmacSha256,
 }
 
 impl Hasher {
     pub fn id(&self, parts: &[&[u8]]) -> Id {
-        let mut i = self.inner.clone();
+        let mut m = self.mac.clone();
         for p in parts {
-            i.update(p);
+            m.update(p);
         }
-        let d = i.finalize();
-        let mut o = self.outer.clone();
-        o.update(d);
-        let d2 = o.finalize();
+        let d = m.finish();
         let mut id = [0u8; 17];
         id[0] = self.epoch;
-        id[1..].copy_from_slice(&d2[..16]);
+        id[1..].copy_from_slice(&d[..16]);
         id
     }
 }
