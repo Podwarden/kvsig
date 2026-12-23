@@ -59,14 +59,25 @@ jobs:
       - run: cargo test -p kvsig-core --no-default-features --features aws-lc-fips
       - name: kvsig-native forwards the feature
         run: cargo clippy -p kvsig-native --no-default-features --features aws-lc-fips -- -D warnings
-      - name: sha2 is not in the dependency graph
-        # cargo tree -i fails ("did not match") or prints nothing for a crate outside the graph
+      - name: Both backends on (aws-lc-fips takes priority); sha2 and AWS-LC compared in one binary
         run: |
-          if out=$(cargo tree -p kvsig-core -e normal --target all --no-default-features --features aws-lc-fips -i sha2 2>/dev/null) && [ -n "$out" ]; then
-            printf '%s\n' "$out"
-            echo "sha2 is a dependency under aws-lc-fips" >&2
-            exit 1
-          fi
+          cargo clippy --workspace --all-targets --all-features -- -D warnings
+          cargo test -p kvsig-core --all-features
+      - name: Neither sha2 nor the non-FIPS aws-lc-sys is in the dependency graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          for p in kvsig-core kvsig-native; do
+            names=$(cargo tree -p "$p" -e normal --target all --no-default-features --features aws-lc-fips \
+              --prefix none -f '{p}' | awk '{print $1}' | sort -u)
+            printf '%s\n' "$names" | grep -qx aws-lc-fips-sys || { echo "$p: aws-lc-fips-sys missing" >&2; exit 1; }
+            for bad in sha2 aws-lc-sys; do
+              if printf '%s\n' "$names" | grep -qx "$bad"; then
+                echo "$p: $bad is a dependency under aws-lc-fips" >&2
+                exit 1
+              fi
+            done
+          done
 
   conformance:
     name: native backend, conformance runner (all 318 vectors) and differential test
