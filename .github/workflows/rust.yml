@@ -31,6 +31,43 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
 
+  core-aws-lc-fips:
+    name: kvsig-core with the aws-lc-fips backend (AWS-LC FIPS module); all vectors
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      # The FIPS module's build needs CMake, Go and a C compiler; the runner has
+      # CMake and a C compiler, setup-go provides Go.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: aws-lc-fips
+      - run: cmake --version && go version && cc --version
+      - run: cargo clippy -p kvsig-core --all-targets --no-default-features --features aws-lc-fips -- -D warnings
+      - run: cargo test -p kvsig-core --no-default-features --features aws-lc-fips
+      - name: kvsig-native forwards the feature
+        run: cargo clippy -p kvsig-native --no-default-features --features aws-lc-fips -- -D warnings
+      - name: sha2 is not in the dependency graph
+        # cargo tree -i fails ("did not match") or prints nothing for a crate outside the graph
+        run: |
+          if out=$(cargo tree -p kvsig-core -e normal --target all --no-default-features --features aws-lc-fips -i sha2 2>/dev/null) && [ -n "$out" ]; then
+            printf '%s\n' "$out"
+            echo "sha2 is a dependency under aws-lc-fips" >&2
+            exit 1
+          fi
+
   conformance:
     name: native backend, conformance runner (all 318 vectors) and differential test
     runs-on: ubuntu-latest
