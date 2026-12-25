@@ -3,13 +3,19 @@
 All notable changes to the specification and the reference implementations.
 The library follows SemVer; spec versions are labelled `kvsig/N`.
 
-## Unreleased
+## 0.3.0 (2026-12-24)
+
+kvsig 0.3.0, kvsig-native 0.3.0 and @kvsig/core 0.3.0: one version for every kvsig package. No change to ids, canonical bytes or any API; the native interface version is unchanged. kvsig 0.3.0 requires kvsig-native 0.3.0.
 
 - `tools/replay`: kvsig-replay, which compares kvsig's reusable prefix with the cached tokens a
   provider reported, call by call, from recorded requests. Missing values are UNKNOWN, never 0.
   Not part of the specification and not in the packages.
 - `data/lmwarden-demo-2026-11-22`: 1,216 calls of a synthetic agent run with kvsig ids (renumbered)
   next to a vLLM engine's cached tokens.
+
+### @kvsig/core 0.3.0 (2026-12-24)
+
+No change but the version.
 
 ## kvsig-native 0.1.2 (2026-12-22)
 

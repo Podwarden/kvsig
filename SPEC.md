@@ -1463,13 +1463,13 @@ key, or as a secret. See Section 10.
 
 Section 12. This section applies from draft 0.1 (reference library 0.1.0) on.
 
-There are three version numbers, and they move independently:
+There are three version numbers. The spec label and the loose profile move only with the specification; the library version is one number shared by every kvsig package (`kvsig`, `kvsig-native`, `kvsig-core` and `@kvsig/core`), and a release bumps all of them:
 
 | Name | Example | What it versions |
 |---|---|---|
 | Spec label | `kvsig/1` | Canonical form, canonical bytes, id derivation. It is hashed into every id. |
 | Loose profile | `loose/1`, `loose/2` | The loose table. Its name is hashed into every loose id. |
-| Draft revision and library version | draft 0.1, `kvsig` 0.1.0 | The text, the vector set revision and an implementation. |
+| Draft revision and library version | draft 0.1, kvsig packages 0.3.0 | The text, the vector set revision and an implementation. |
 
 **What is stable.** For the spec label `kvsig/1` and the loose profile
 `loose/1`, the canonical bytes and every id given by the vectors in
