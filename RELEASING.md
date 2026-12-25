@@ -1,16 +1,34 @@
 # Releasing kvsig
 
-Each implementation is released on its own tag pattern, so one can ship a
-patch without the other:
+All kvsig packages share one version: a release bumps every package to the
+same number, even when one package's content is unchanged. The minor no longer
+follows the spec draft revision; the compatibility numbers are the spec label
+(`kvsig/1`), the loose profile (`loose/1`) and the vector set revision (see
+SPEC.md, Versioning and compatibility). The tags keep three patterns, because
+each workflow and its PyPI or npm environment is keyed to one:
 
 | Package | Registry | Tag | Workflow |
 |---|---|---|---|
 | `kvsig` (Python, `python/`) | PyPI | `vX.Y.Z` | [`release.yml`](.github/workflows/release.yml) |
+| `kvsig-native` (wheels, `rust/`) | PyPI | `kvsig-native-vX.Y.Z` | [`release-native.yml`](.github/workflows/release-native.yml) |
+| `kvsig-core` (Rust core, `rust/core/`) | git tag | `vX.Y.Z` (the commit of the two above) | none |
 | `@kvsig/core` (TypeScript, `js/`) | npm | `js-vX.Y.Z` | [`release-js.yml`](.github/workflows/release-js.yml) |
 
-The version numbers follow the spec draft revision in the minor (0.1.x for
-draft 0.1) but move independently in the patch. The `v*` pattern does not
-match `js-v*` tags, so a TypeScript release never starts the PyPI workflow.
+Release order: (1) PR A with the Rust, JS, docs and CHANGELOG version bumps;
+(2) tag `kvsig-native-vX.Y.Z` on its merge commit and publish `kvsig-native`;
+(3) PR B with the Python version, its `[native]` pin (`kvsig-native==X.Y.Z`)
+and `uv.lock`, which cannot resolve before the wheel is on PyPI; (4) tag
+`vX.Y.Z` and `js-vX.Y.Z` on PR B's merge commit; (5) publish. PR B changes no
+Rust file, so the Rust core at `vX.Y.Z` is the core at `kvsig-native-vX.Y.Z`.
+
+The CHANGELOG must carry one section `## X.Y.Z (date)` whose first line names
+"kvsig X.Y.Z, kvsig-native X.Y.Z and @kvsig/core X.Y.Z", and a subsection
+`### @kvsig/core X.Y.Z (date)`. The three release workflows grep for these
+markers: `^## X.Y.Z ` (`release.yml`), `kvsig-native X.Y.Z` (`release-native.yml`)
+and `^### @kvsig/core X.Y.Z ` (`release-js.yml`).
+
+The `v*` pattern does not match `js-v*` or `kvsig-native-v*` tags, so a
+TypeScript or native release never starts the PyPI workflow for `kvsig`.
 
 ## Python package
 

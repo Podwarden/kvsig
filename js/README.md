@@ -113,9 +113,11 @@ says what each id identifies and how to tell what changed between two requests.
 - `LOOSE_V2` (`loose/2`, decision 0005) is included but **experimental**: it is
   not covered by the vectors yet and its ids may change until its decision is
   accepted. Today it gives the same ids as the Python `LOOSE_V2`.
-- The package version follows the spec draft revision (0.1.0 for draft 0.1)
-  and SemVer with the 0.x rule: a minor release may change the API, a patch
-  release does not. The full policy is in the
+- The package version is one number shared by every kvsig package (0.3.0 for
+  `kvsig`, `kvsig-native` and `@kvsig/core`) and follows SemVer with the 0.x
+  rule: a minor release may change the API, a patch release does not. The
+  compatibility numbers are the spec label, the loose profile and the vector
+  set revision. The full policy is in the
   [specification](https://github.com/Podwarden/kvsig/blob/main/SPEC.md#versioning-and-compatibility).
 
 ## Conformance

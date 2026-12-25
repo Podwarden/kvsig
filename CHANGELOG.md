@@ -3,7 +3,13 @@
 All notable changes to the specification and the reference implementations.
 The library follows SemVer; spec versions are labelled `kvsig/N`.
 
-## Unreleased
+## 0.3.0 (2026-12-24)
+
+kvsig 0.3.0, kvsig-native 0.3.0 and @kvsig/core 0.3.0: one version for every kvsig package. No change to ids, canonical bytes or any API; the native interface version is unchanged. kvsig 0.3.0 requires kvsig-native 0.3.0.
+
+### @kvsig/core 0.3.0 (2026-12-24)
+
+No change but the version.
 
 - `tools/replay`: kvsig-replay, which compares kvsig's reusable prefix with the cached tokens a
   provider reported, call by call, from recorded requests. Missing values are UNKNOWN, never 0.

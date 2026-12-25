@@ -112,7 +112,7 @@ called. To keep `sha2` out of the dependency graph, depend with
 `default-features = false`:
 
 ```toml
-kvsig-core = { git = "https://github.com/Podwarden/kvsig", tag = "kvsig-native-v0.1.2", default-features = false, features = ["aws-lc-fips"] }
+kvsig-core = { git = "https://github.com/Podwarden/kvsig", tag = "v0.3.0", default-features = false, features = ["aws-lc-fips"] }
 ```
 
 `kvsig_core::crypto::BACKEND` is `"aws-lc-fips"` or `"sha2"`; a consumer that
